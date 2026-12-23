@@ -13,7 +13,7 @@ Library dependencies
 
 This code relies on newer features within the Python language.  These include enums from v3.4, the '@' operator for matrix multiplication from v3.5, ordered dictionaries and f-strings from v3.6, and assignment expressions ":=" from v3.8, and eventually newer typing methods from v3.9.  As such, it currently requires at least v3.8 of Python and will not run on v2.7.
 
-I do lots of plotting with matplotlib, and additionally use the PyQt5 library for GUIs and adding buttons (like next plot, previous plot and close all) to the standard MPL toolbar.  This code is backend specific, and Qt is much more powerful than Tk/Tcl, so I use PyQt5 instead of the core tkinter.
+I do lots of plotting with matplotlib, and additionally use the PySide6 library for GUIs and adding buttons (like next plot, previous plot and close all) to the standard MPL toolbar.  This code is backend specific, and Qt is much more powerful than Tk/Tcl, so I use PySide6 instead of the core tkinter.
 
 Built-in libraries
 ******************
@@ -49,13 +49,13 @@ The following built-in Python libraries are used within the dstauffman library.
 Additional libraries
 ********************
 
-The following non-standard, but for the most part very well known libraries, are also used by the dstauffman library.  Of all of these, PyQt5 is by far the one most likely to cause you issues.  (It uses ``python configure.py`` instead of ``python setup.py``, so it fails under pip or easy_install.  It also depends on SIP, which has the same limitations, and once installed matplotlib has to be told to use the same matching backend.
+The following non-standard, but for the most part very well known libraries, are also used by the dstauffman library.  Of all of these, PySide6 is by far the one most likely to cause you issues.  (It uses ``python configure.py`` instead of ``python setup.py``, so it fails under pip or easy_install.  It also depends on SIP, which has the same limitations, and once installed matplotlib has to be told to use the same matching backend.
 
 * h5py
 * matplotlib
 * numpy
 * pandas (minimal usage)
-* PyQt5
+* PySide6
 * pytest
 * scipy (minimal usage)
 * tblib (minimal usage)
@@ -75,10 +75,10 @@ WinPython or Anaconda come with all the libraries you will need.  I highly recom
 Configuration
 *************
 
-Configuring matplotlib to use PyQt5
+Configuring matplotlib to use PySide6
 ***********************************
 
-When matplotlib is imported, it has to use a graphics backend, and once set, it usually is not possible to change on the fly without restarting the application.  So you have to either do `import matplotlib; matplotlib.use('Qt5Agg')` as the very first import every single time, or the much better solution is to configure the matplotlibrc file to use Qt.  Newer versions of Anaconda often default to this, and if you are using the built-in Spyder IDE, then there is a menu based preference to choose it.
+When matplotlib is imported, it has to use a graphics backend, and once set, it usually is not possible to change on the fly without restarting the application.  So you have to either do `import matplotlib; matplotlib.use('Qt6Agg')` as the very first import every single time, or the much better solution is to configure the matplotlibrc file to use Qt.  Newer versions of Anaconda often default to this, and if you are using the built-in Spyder IDE, then there is a menu based preference to choose it.
 
 First, find the matplotlibrc file location, or if it doesn't exist, then create one from a template found online.
 
@@ -89,7 +89,7 @@ First, find the matplotlibrc file location, or if it doesn't exist, then create 
 
 Change the line with the backend option to:
 
-``backend : Qt5Agg``
+``backend : Qt6Agg``
 
 Preparing Python
 ****************

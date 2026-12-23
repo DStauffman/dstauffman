@@ -51,7 +51,7 @@ jobs:
         deactivate
         uv venv everything
         source $VENV_ROOT_DIR/everything/bin/activate
-        uv pip install dask[dataframe] datashader h5py matplotlib numba numpy pandas pyarrow PyQt5 pytest-cov qtpy scipy tblib
+        uv pip install dask[dataframe] datashader h5py matplotlib numba numpy pandas pyarrow PySide6 pytest-cov qtpy scipy tblib
         deactivate
 
     - name: Test core_only with unittest
@@ -102,7 +102,7 @@ jobs:
       run: |
         uv venv static
         source $VENV_ROOT_DIR/static/bin/activate
-        uv pip install black h5py matplotlib mypy numpy pandas pandas-stubs pyarrow pylint pylint-exit PyQt5 PyQt5-Stubs pytest-cov qtpy ruff scipy scipy-stubs tblib ty
+        uv pip install black h5py matplotlib mypy numpy pandas pandas-stubs pyarrow pylint pylint-exit PySide6 pytest-cov qtpy ruff scipy scipy-stubs tblib ty
         deactivate
 
     - name: Mypy static analysis
@@ -202,11 +202,11 @@ jobs:
         deactivate
         uv venv static
         source $VENV_ROOT_DIR/static/bin/activate
-        uv pip install black h5py matplotlib mypy numpy pandas pandas-stubs pyarrow pylint pylint-exit PyQt5 PyQt5-Stubs pytest-cov qtpy ruff scipy scipy-stubs tblib ty
+        uv pip install black h5py matplotlib mypy numpy pandas pandas-stubs pyarrow pylint pylint-exit PySide6 pytest-cov qtpy ruff scipy scipy-stubs tblib ty
         deactivate
         uv venv everything
         source $VENV_ROOT_DIR/everything/bin/activate
-        uv pip install dask[dataframe] datashader h5py matplotlib numba numpy pandas pyarrow PyQt5 pytest-cov qtpy scipy tblib
+        uv pip install dask[dataframe] datashader h5py matplotlib numba numpy pandas pyarrow PySide6 pytest-cov qtpy scipy tblib
         deactivate
 
     - name: Test core_only with pytest
@@ -314,6 +314,6 @@ jobs:
       run: |
         uv venv old_version
         source $VENV_ROOT_DIR/old_version/bin/activate
-        uv pip install dask[dataframe] datashader h5py matplotlib numba numpy pandas pyarrow PyQt5 pytest-cov qtpy scipy tblib
+        uv pip install dask[dataframe] datashader h5py matplotlib numba numpy pandas pyarrow PySide6 pytest-cov qtpy scipy tblib
         python -m dstauffman tests
         deactivate
