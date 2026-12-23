@@ -18,7 +18,7 @@ if __name__ == "__main__":
     if use_datetime:  # noqa: SIM108
         time = dcs.convert_datetime_to_np(date_zero) + np.arange(11.0) * dcs.NP_ONE_MINUTE
     else:
-        time = 60 * np.arange(11.0)  # type: ignore[assignment]
+        time = 60 * np.arange(11.0)
     # fmt: off
     data = np.array([
         [0.50, 0.45, 0.55, np.nan, 0.35, 0.36, np.nan, 0.4, np.nan, 0.5, np.nan],

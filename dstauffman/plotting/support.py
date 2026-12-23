@@ -1571,7 +1571,7 @@ def get_rms_indices(
         t_max = np.max(time_two)  # type: ignore[arg-type]
     else:
         # have neither time 1 nor time 2
-        raise AssertionError("At least one time vector must be given.")
+        return ix
     p1_min: _B
     p2_min: _B
     p3_min: _B
@@ -1683,7 +1683,7 @@ def plot_vert_lines(
     for i, this_x in enumerate(x):  # type: ignore[arg-type]
         this_color = cm.get_color(i)
         this_label = labels[i] if show_in_legend else ""
-        ax.axvline(this_x, linestyle="--", color=this_color, marker="+", markeredgecolor="m", markersize=6, label=this_label)
+        ax.axvline(this_x, linestyle="--", color=this_color, marker="+", markeredgecolor="m", markersize=6, label=this_label)  # type: ignore[arg-type]
 
 
 # %% plot_phases

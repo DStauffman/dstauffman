@@ -991,7 +991,7 @@ def get_moon_distance(time_jd: _FN) -> np.floating | _N:
 
     # semidiameter = 0.2724 * P
 
-    return 1.0 / _sind(P)
+    return 1.0 / _sind(P)  # type: ignore[no-any-return]
 
 
 # %% Functions - beta_from_oe

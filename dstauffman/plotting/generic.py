@@ -11,6 +11,7 @@ Notes
 from __future__ import annotations
 
 import doctest
+from itertools import chain
 import logging
 from typing import Any, Literal, NotRequired, overload, Protocol, TYPE_CHECKING, TypedDict
 import unittest
@@ -169,7 +170,7 @@ def _build_indices(
         if i == 0:
             ix["pts"] = temp_ix["pts"]
         else:
-            ix["pts"] = [min((ix["pts"][0], temp_ix["pts"][0])), max((ix["pts"][1], temp_ix["pts"][1]))]
+            ix["pts"] = [min(chain(ix["pts"][0:1], temp_ix["pts"][0:1])), max(chain(ix["pts"][1:], temp_ix["pts"][1:]))]
         ix[label].append(temp_ix["one"])
     return ix
 
@@ -292,7 +293,7 @@ def _create_figure(num_figs: int, num_rows: int, num_cols: int, *, description: 
     if description:
         assert fig_ax[0][0].canvas.manager is not None
         fig_ax[0][0].canvas.manager.set_window_title(description)
-    return fig_ax
+    return fig_ax  # type: ignore[no-any-return]
 
 
 # %% Functions - _plot_linear
@@ -547,7 +548,8 @@ def make_time_plot(
             else:
                 this_label += f" ({func_name}: {value})"
         _draw_lines(datashaders, this_time, this_data, plot_func, this_axes, symbol=symbol,  # type: ignore[arg-type]
-            markersize=4, color=cm.get_color(i), label=this_label, zorder=9, use_datashader=use_datashader)  # fmt: skip
+            markersize=4, markerfacecolor=cm.get_color(i), color=cm.get_color(i), label=this_label, zorder=9,
+            use_datashader=use_datashader)  # fmt: skip
         xlim = _label_x(this_axes, disp_xmin, disp_xmax, time_is_date, time_units, start_date)
         zoom_ylim(this_axes, t_start=xlim[0], t_final=xlim[1])
         if plot_zero:
@@ -971,7 +973,7 @@ def make_difference_plot(  # noqa: C901
                 else:
                     this_label += f" ({func_name}: {value})"
             _draw_lines(datashaders, this_time, this_data, plot_func, this_axes, symbol=symbol_one, markersize=4,  # type: ignore[arg-type]
-                color=cm.get_color(i), label=this_label, zorder=this_zorder, use_datashader=use_datashader)  # fmt: skip
+                markerfacecolor="none", color=cm.get_color(i), label=this_label, zorder=this_zorder, use_datashader=use_datashader)  # fmt: skip
         this_label = f"{name_two} {elements[i]}" if name_two else f"{elements[i]}"
         if have_data_two:
             this_time2 = times2[i]
@@ -983,7 +985,7 @@ def make_difference_plot(  # noqa: C901
                 else:
                     this_label += f" ({func_name}: {value})"
             _draw_lines(datashaders, this_time2, this_data2, plot_func, this_axes, symbol=symbol_two, markersize=4,  # type: ignore[arg-type]
-                color=cm.get_color(i + color_offset), label=this_label, zorder=this_zorder + 1, use_datashader=use_datashader)  # fmt: skip
+                markerfacecolor="none", color=cm.get_color(i + color_offset), label=this_label, zorder=this_zorder + 1, use_datashader=use_datashader)  # fmt: skip
         xlim = _label_x(this_axes, disp_xmin, disp_xmax, time_is_date, time_units, start_date)
         zoom_ylim(this_axes, t_start=xlim[0], t_final=xlim[1])
         if plot_zero:
@@ -1018,7 +1020,8 @@ def make_difference_plot(  # noqa: C901
                 else:
                     this_label += f" ({func_name}: {value})"
             lines = _draw_lines(datashaders, time_overlap[i], diffs[i], plot_func, this_axes, symbol=".-", markersize=4,
-                color=cm.get_color(i + color_offset), label=this_label, zorder=this_zorder, use_datashader=use_datashader)  # fmt: skip
+                markerfacecolor=cm.get_color(i + color_offset), color=cm.get_color(i + color_offset), label=this_label,
+                zorder=this_zorder, use_datashader=use_datashader)  # fmt: skip
             if bool(datashaders) and bool(lines):
                 lines[0].set_linestyle("none")
             if show_extra and i == ix_diff[-1]:

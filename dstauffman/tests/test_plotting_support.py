@@ -1384,10 +1384,10 @@ class Test_plotting_fig_ax_factory(unittest.TestCase):
     def test_suptitle(self) -> None:
         self.fig_ax = plot.fig_ax_factory(num_axes=1, suptitle="Test Title")  # type: ignore[call-overload]
         self.assertEqual(len(self.fig_ax), 1)
-        this_fig = self.fig_ax[0][0]  # type: ignore[index]
+        this_fig = self.fig_ax[0][0]
         if _HAVE_DISPLAY:  # pragma: no cover
-            self.assertEqual(this_fig.canvas.manager.get_window_title(), "Test Title")  # type: ignore[union-attr]
-        self.assertEqual(this_fig._suptitle.get_text(), "Test Title")  # type: ignore[union-attr]
+            self.assertEqual(this_fig.canvas.manager.get_window_title(), "Test Title")
+        self.assertEqual(this_fig._suptitle.get_text(), "Test Title")
 
     def test_passthrough(self) -> None:
         fig_ax = plot.fig_ax_factory(num_axes=3, passthrough=True)  # type: ignore[call-overload]

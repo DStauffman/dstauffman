@@ -576,7 +576,7 @@ def convert_date(  # noqa: C901
         elif form == "matplotlib":  # pragma: no branch
             out = date.copy()
             if np.any(is_num):
-                out[is_num] = dates.date2num(date_zero) + date[is_num] / ONE_DAY  # type: ignore[index]
+                out[is_num] = dates.date2num(date_zero) + date[is_num] / ONE_DAY
     # from datetime
     elif old_form == "datetime":
         is_num = date is not None

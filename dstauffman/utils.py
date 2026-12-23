@@ -1476,7 +1476,7 @@ def intersect(  # type: ignore[misc]
     if hasattr(tolerance, "dtype") and np.issubdtype(tolerance.dtype, np.timedelta64):
         tol_is_zero = (
             tolerance.astype(np.int64) == 0  # type: ignore[union-attr]
-        )  # Note that this avoids a numpy bug, see issue 6784  # type: ignore[union-attr]
+        )  # Note that this avoids a numpy bug, see issue 6784
     else:
         tol_is_zero = tolerance == 0
     if tol_is_zero:

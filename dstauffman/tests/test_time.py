@@ -118,7 +118,7 @@ class Test_round_np_datetime(unittest.TestCase):
         # fmt: on
 
     def test_nominal(self) -> None:
-        date_out = dcs.round_np_datetime(self.date_in, self.time_delta)  # type: ignore[call-overload]
+        date_out = dcs.round_np_datetime(self.date_in, self.time_delta)
         np.testing.assert_array_equal(date_out, self.expected)
 
 

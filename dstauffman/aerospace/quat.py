@@ -1081,7 +1081,7 @@ def quat_times_vector(quat: _Q, v: _N) -> _Q:
     # Multiple quaternions, multiple vectors
     qv = np.cross(quat[:3, ...], v, axis=0)
     vec = np.transpose(v.T + 2 * (-quat[3, ...] * qv + np.cross(quat[:3, ...], qv, axis=0)).T)
-    return vec
+    return vec  # type: ignore[no-any-return]
 
 
 # %% Functions - quat_to_euler
