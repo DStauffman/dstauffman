@@ -170,7 +170,10 @@ def _build_indices(
         if i == 0:
             ix["pts"] = temp_ix["pts"]
         else:
-            ix["pts"] = [min(chain(ix["pts"][0:1], temp_ix["pts"][0:1])), max(chain(ix["pts"][1:], temp_ix["pts"][1:]))]
+            temp_min = list(chain(ix["pts"][0:1], temp_ix["pts"][0:1]))
+            temp_max = list(chain(ix["pts"][1:], temp_ix["pts"][1:]))
+            if bool(temp_min) and bool(temp_max):
+                ix["pts"] = [min(temp_min), max(temp_max)]
         ix[label].append(temp_ix["one"])
     return ix
 
