@@ -22,4 +22,4 @@ REM TODO: if you wanted to add a custom python path or include one within dcs, t
 
 REM Set the path back to orignals
 SET PATH=%PATH_ORIG%
-SET PYTHONPATH=%PYHONPATH_ORIG%
+SET PYTHONPATH=%PYTHONPATH_ORIG%
