@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import doctest
 import logging
-from typing import Final, NotRequired, TYPE_CHECKING, TypedDict, Unpack
+from typing import Final, Literal, NotRequired, TYPE_CHECKING, TypedDict, Unpack
 import unittest
 
 from slog import LogLevel
@@ -57,6 +57,36 @@ _USE_ASSERTIONS = True
 # %% Classes - QuatAssertionError
 class QuatAssertionError(AssertionError):
     """Custom Quaternion Assertion Error class."""
+
+
+# %% Functions - _get_order
+def _get_order(*args: _N) -> Literal["C", "F"]:
+    r"""
+    Gets the array ordering to use for the output, based on the ordering of the inputs.
+
+    Parameters
+    ----------
+    *args : ndarray
+        Input arrays, where anything that isn't 2D is ignored
+
+    Returns
+    -------
+    str
+        "F" if all the 2D arrays use Fortran ordering, otherwise "C"
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace.quat import _get_order
+    >>> import numpy as np
+    >>> print(_get_order(np.zeros((4, 5), order="F"), np.zeros(4)))
+    F
+
+    >>> print(_get_order(np.zeros((4, 5), order="F"), np.zeros((4, 5))))
+    C
+
+    """
+    is_fortran = [arg.flags.fnc for arg in args if arg.ndim == 2]
+    return "F" if is_fortran and all(is_fortran) else "C"
 
 
 # %% Functions - suppress_quat_checks
@@ -225,7 +255,7 @@ def enforce_pos_scalar(quat: _Q, inplace: bool = False) -> _Q:
     """
     # Scalar element (fourth element) of quaternion must not be negative.
     # So change sign on entire quaternion if qout[3] is less than zero.
-    qout = quat if inplace else quat.copy()
+    qout = quat if inplace else quat.copy(order="K")
     if qout.ndim == 1:
         if ~np.isnan(qout[3]) and qout[3] < 0:
             qout[:] = -qout
@@ -605,7 +635,7 @@ def quat_from_euler(angles: ArrayLike, seq: ArrayLike | None = None, **kwargs: U
     assert isinstance(angles, np.ndarray)
     num = angles.shape[1]
     # initialize output
-    quat = np.zeros((QUAT_SIZE, num))
+    quat = np.zeros((QUAT_SIZE, num), order=_get_order(angles))
     # check that seq is iterable
     try:
         len(seq)  # type: ignore[arg-type]
@@ -681,7 +711,7 @@ def quat_interp(time: _N, quat: _Q, ti: _N, inclusive: bool = True, **kwargs: Un
             raise
 
     # initialize output
-    qout = np.full((QUAT_SIZE, num), np.nan)
+    qout = np.full((QUAT_SIZE, num), np.nan, order=_get_order(quat))
 
     # Simple cases
     if num == 0:
@@ -803,7 +833,7 @@ def quat_inv(q1: _Q, inplace: bool = False, **kwargs: Unpack[_QuatAssertionKwarg
     [-0.70710678 -0. -0. 0.70710678]
 
     """
-    q2 = q1 if inplace else q1.copy()
+    q2 = q1 if inplace else q1.copy(order="K")
     # check for empty case
     if q1.size == 0:
         return q2
@@ -912,7 +942,7 @@ def quat_mult(a: _Q, b: _Q, **kwargs: Unpack[_QuatAssertionKwargs]) -> _Q:
             -b1 * a3 + b2 * a4 + b3 * a1 + b4 * a2,
             +b1 * a2 - b2 * a1 + b3 * a4 + b4 * a3,
             -b1 * a1 - b2 * a2 - b3 * a3 + b4 * a4,
-        ])
+        ], order=_get_order(a, b))
         # fmt: on
         # enforce positive scalar component
         c[:, c[3, :] < 0] = -c[:, c[3, :] < 0]
@@ -960,7 +990,7 @@ def quat_norm(x: _Q, /, inplace: bool = False, **kwargs: Unpack[_QuatAssertionKw
     [0.09950372 0. 0. 0.99503719]
 
     """
-    y = x if inplace else x.copy()
+    y = x if inplace else x.copy(order="K")
     # divide input by its column vector norm
     y /= np.sqrt(np.sum(x * x, axis=0))
     quat_assertions(y, **kwargs)
@@ -1081,7 +1111,7 @@ def quat_times_vector(quat: _Q, v: _N) -> _Q:
     # Multiple quaternions, multiple vectors
     qv = np.cross(quat[:3, ...], v, axis=0)
     vec = np.transpose(v.T + 2 * (-quat[3, ...] * qv + np.cross(quat[:3, ...], qv, axis=0)).T)
-    return vec  # type: ignore[no-any-return]
+    return np.asarray(vec, order=_get_order(quat, v))
 
 
 # %% Functions - quat_to_euler
@@ -1152,7 +1182,7 @@ def quat_to_euler(
 
     # initialize output
     num = quat.shape[1]
-    euler = np.zeros((3, num))
+    euler = np.zeros((3, num), order=_get_order(quat))
 
     # Loop through quaternions
     for i in range(num):

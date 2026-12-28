@@ -41,6 +41,43 @@ class Test_aerospace_QUAT_SIZE(unittest.TestCase):
         self.assertEqual(space.QUAT_SIZE, 4)
 
 
+# %% aerospace.quat._get_order
+@unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
+class Test_aerospace_quat__get_order(unittest.TestCase):
+    r"""
+    Tests the aerospace.quat._get_order function with the following cases:
+        C ordering
+        Fortran ordering
+        Mixed ordering
+        Ignoring 1D arrays
+        Both orderings
+    """
+
+    def setUp(self) -> None:
+        self.c_array = np.zeros((4, 5))
+        self.f_array = np.zeros((4, 5), order="F")
+
+    def test_c_order(self) -> None:
+        self.assertEqual(space.quat._get_order(self.c_array), "C")
+        self.assertEqual(space.quat._get_order(self.c_array, self.c_array), "C")
+
+    def test_f_order(self) -> None:
+        self.assertEqual(space.quat._get_order(self.f_array), "F")
+        self.assertEqual(space.quat._get_order(self.f_array, self.f_array), "F")
+
+    def test_mixed(self) -> None:
+        self.assertEqual(space.quat._get_order(self.c_array, self.f_array), "C")
+        self.assertEqual(space.quat._get_order(self.f_array, self.c_array), "C")
+
+    def test_1d(self) -> None:
+        self.assertEqual(space.quat._get_order(np.zeros(4)), "C")
+        self.assertEqual(space.quat._get_order(np.zeros(4), self.f_array), "F")
+
+    def test_both(self) -> None:
+        # single columns are contiguous in both orders, so use the default
+        self.assertEqual(space.quat._get_order(self.f_array[:, :1]), "C")
+
+
 # %% aerospace.suppress_quat_checks and aerospace.unsupress_quat_checks
 class Test_aerospace_suppress_checks(unittest.TestCase):
     r"""
@@ -1239,6 +1276,104 @@ class Test_aerospace_quat_standards(unittest.TestCase):
         self.assertTrue(scalar_first)
         self.assertTrue(is_hamilton)
         self.assertEqual(output, "Scalar first\nMultiplication is Hamilton")
+
+
+# %% aerospace.quat array ordering
+@unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
+class Test_aerospace_quat_array_order(unittest.TestCase):
+    r"""
+    Tests that the quaternion functions keep the array ordering (C or Fortran) of their 2D inputs, with the following cases:
+        enforce_pos_scalar
+        quat_from_axis_angle
+        quat_from_rotation_vector
+        quat_angle_diff
+        quat_from_euler
+        quat_interp
+        quat_inv
+        quat_mult
+        quat_norm
+        quat_times_vector
+        quat_to_euler
+        convert_att_quat_to_body_rate
+        Mixed ordering uses the default of C
+    """
+
+    def setUp(self) -> None:
+        self.time = np.arange(5.0)
+        self.angle = np.array([0.1, 0.2, 0.3, 0.4, 0.5])
+        self.axis = np.array([[1.0, 0.0, 0.0, 0.6, 0.0], [0.0, 1.0, 0.0, 0.8, 0.6], [0.0, 0.0, 1.0, 0.0, 0.8]])
+        self.quat1 = np.vstack([self.axis * np.sin(self.angle / 2), np.cos(self.angle / 2)])
+        self.quat2 = np.vstack([self.axis * np.sin(self.angle), np.cos(self.angle)])
+        self.vec = np.array([[1.0, 2.0, 3.0, 4.0, 5.0], [0.5, 0.4, 0.3, 0.2, 0.1], [-1.0, 0.0, 1.0, 0.0, -1.0]])
+
+    def _check(self, func: Callable[..., _Q], *args: _Q) -> None:
+        r"""Checks that the output matches the order of the inputs, and that the order doesn't change the values."""
+        out_c = func(*(np.ascontiguousarray(arg) for arg in args))
+        out_f = func(*(np.asfortranarray(arg) for arg in args))
+        # Note: arrays with only one row or column are always both, and thus wouldn't be testing anything
+        self.assertEqual(out_c.ndim, 2)
+        self.assertGreater(min(out_c.shape), 1)
+        self.assertTrue(out_c.flags.c_contiguous, "C order was not kept.")
+        self.assertTrue(out_f.flags.f_contiguous, "Fortran order was not kept.")
+        np.testing.assert_allclose(out_f, out_c, rtol=0.0, atol=1e-14)
+
+    def test_enforce_pos_scalar(self) -> None:
+        self._check(space.enforce_pos_scalar, -self.quat1)
+        self._check(lambda x: space.enforce_pos_scalar(x.copy(order="K"), inplace=True), -self.quat1)
+
+    def test_quat_from_axis_angle(self) -> None:
+        self._check(lambda x: space.quat_from_axis_angle(x, self.angle), self.axis)
+        self._check(lambda x: space.quat_from_axis_angle(x, 0.5), self.axis)
+
+    def test_quat_from_rotation_vector(self) -> None:
+        self._check(space.quat_from_rotation_vector, self.vec)
+
+    def test_quat_angle_diff(self) -> None:
+        self._check(lambda x, y: space.quat_angle_diff(x, y)[1], self.quat1, self.quat2)
+        self._check(lambda x: space.quat_angle_diff(x, self.quat2[:, 0])[1], self.quat1)
+        self._check(lambda x: space.quat_angle_diff(self.quat1[:, 0], x)[1], self.quat2)
+
+    def test_quat_from_euler(self) -> None:
+        self._check(space.quat_from_euler, self.vec)
+
+    def test_quat_interp(self) -> None:
+        # includes points that are known, interpolated and out of bounds
+        ti = np.array([-1.0, 0.0, 0.5, 2.25, 4.0])
+        self._check(lambda x: space.quat_interp(self.time, x, ti[1:]), self.quat1)
+        self._check(lambda x: space.quat_interp(self.time, x, ti, inclusive=False), self.quat1)
+
+    def test_quat_inv(self) -> None:
+        self._check(space.quat_inv, self.quat1)
+        self._check(lambda x: space.quat_inv(x.copy(order="K"), inplace=True), self.quat1)
+
+    def test_quat_mult(self) -> None:
+        self._check(space.quat_mult, self.quat1, self.quat2)
+        self._check(lambda x: space.quat_mult(x, self.quat2[:, 0]), self.quat1)
+        self._check(lambda x: space.quat_mult(self.quat1[:, 0], x), self.quat2)
+
+    def test_quat_norm(self) -> None:
+        self._check(space.quat_norm, self.quat1)
+        self._check(lambda x: space.quat_norm(x.copy(order="K"), inplace=True), self.quat1)
+
+    def test_quat_times_vector(self) -> None:
+        self._check(space.quat_times_vector, self.quat1, self.vec)
+        self._check(lambda x: space.quat_times_vector(x, self.vec[:, 0]), self.quat1)
+        self._check(lambda x: space.quat_times_vector(self.quat1[:, 0], x), self.vec)
+
+    def test_quat_to_euler(self) -> None:
+        self._check(space.quat_to_euler, self.quat1)
+
+    def test_convert_att_quat_to_body_rate(self) -> None:
+        self._check(lambda x: space.convert_att_quat_to_body_rate(self.time, x), self.quat1)
+        self._check(lambda x: space.convert_att_quat_to_body_rate(self.time, x, append=False), self.quat1)
+
+    def test_mixed(self) -> None:
+        for func, second in ((space.quat_mult, self.quat2), (space.quat_times_vector, self.vec)):
+            with self.subTest(func=func.__name__):
+                exp = func(self.quat1, second)
+                for out in (func(np.asfortranarray(self.quat1), second), func(self.quat1, np.asfortranarray(second))):
+                    self.assertTrue(out.flags.c_contiguous)
+                    np.testing.assert_allclose(out, exp, rtol=0.0, atol=1e-14)
 
 
 # %% Unit test execution
