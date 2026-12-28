@@ -10,6 +10,7 @@ Notes
 # %% Imports
 import copy
 import unittest
+from unittest.mock import patch
 
 from dstauffman import HAVE_NUMPY
 from dstauffman.aerospace import KfRecord
@@ -56,6 +57,7 @@ class Test_estimation_bf_smoother(unittest.TestCase):
         Smoothed in two pieces
         Single point
         No measurements
+        Array ordering
     """
 
     def setUp(self) -> None:
@@ -143,6 +145,24 @@ class Test_estimation_bf_smoother(unittest.TestCase):
             np.testing.assert_allclose(x_delta[:, i], -self.kf_record.P[:, :, i] @ np.array([1.0, 2.0]), rtol=1e-14)
         np.testing.assert_array_equal(lambda_bar, np.array([1.0, 2.0]))
         np.testing.assert_array_equal(LAMBDA_bar, np.zeros((2, 2)))
+
+    def test_array_ordering(self) -> None:
+        # numba is slower, and warns about it when compiling, if the arrays are not contiguous
+        exp, _, _ = estm.bf_smoother(self.kf_record)
+        for field in ("P", "stm", "H", "Pz", "K", "z"):
+            setattr(self.kf_record, field, np.ascontiguousarray(getattr(self.kf_record, field)))
+        assert self.kf_record.K is not None
+        self.assertFalse(self.kf_record.K[:, :, 0].flags.forc)
+        func = estm.smoother._update_information
+        with patch("dstauffman.estimation.smoother._update_information", side_effect=func) as mock_func:
+            x_delta, _, _ = estm.bf_smoother(self.kf_record)
+        self.assertEqual(mock_func.call_count, 8)
+        for call in mock_func.call_args_list:
+            for arg in call.args:
+                self.assertTrue(arg.flags.forc)
+        np.testing.assert_allclose(x_delta, exp, rtol=0.0, atol=1e-12)
+        # the original data should not be modified
+        self.assertFalse(self.kf_record.K[:, :, 0].flags.forc)
 
 
 # %% Unit test execution

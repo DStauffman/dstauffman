@@ -196,15 +196,24 @@ def bf_smoother(kf_record: KfRecord, lambda_bar: _N | None = None, LAMBDA_bar: _
             x_delta[:, i] = -kf_record.P[:, :, i] @ lambda_bar
         return (x_delta, lambda_bar, LAMBDA_bar)
 
+    # Use Fortran ordering, so that the data for each point is contiguous, which is faster in numba.  This doesn't copy
+    # arrays that are already in this order, but the order can be lost, such as when loading from disk.
+    # fmt: off
+    H_all  = np.asfortranarray(kf_record.H)
+    Pz_all = np.asfortranarray(kf_record.Pz)
+    K_all  = np.asfortranarray(kf_record.K)
+    z_all  = np.asfortranarray(kf_record.z)
+    # fmt: on
+
     # % Final point
     # Compute smoothed state delta x_delta from  backward propagated information vector
     x_delta[:, -1] = -kf_record.P[:, :, -1] @ lambda_bar
     # Update information vector using innovation
     # fmt: off
-    H  = kf_record.H[:, :, -1]
-    Pz = kf_record.Pz[:, :, -1]
-    K  = kf_record.K[:, :, -1]
-    z  = kf_record.z[:, -1]
+    H  = H_all[:, :, -1]
+    Pz = Pz_all[:, :, -1]
+    K  = K_all[:, :, -1]
+    z  = z_all[:, -1]
     # fmt: on
     # Update information
     lambda_hat, LAMBDA_hat = _update_information(H, Pz, z, K, lambda_bar, LAMBDA_bar)
@@ -215,10 +224,10 @@ def bf_smoother(kf_record: KfRecord, lambda_bar: _N | None = None, LAMBDA_bar: _
         # Create local copies of current filter data matrices
         # fmt: off
         P  = kf_record.P[:, :, i]
-        H  = kf_record.H[:, :, i]
-        Pz = kf_record.Pz[:, :, i]
-        K  = kf_record.K[:, :, i]
-        z  = kf_record.z[:, i]
+        H  = H_all[:, :, i]
+        Pz = Pz_all[:, :, i]
+        K  = K_all[:, :, i]
+        z  = z_all[:, i]
         # fmt: on
         # Propagate information vector and matrix backwards
         lambda_bar = stm.T @ lambda_hat
