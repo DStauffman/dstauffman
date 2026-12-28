@@ -16,6 +16,9 @@
 * Fixed `run_pytests` (and thus `dcs tests`) and the custom plot toolbar from crashing python when there is no usable display.
 * Fixed `figmenu` and `align_plots` to leave figures alone that don't use Qt windows, instead of raising errors.
 * Displays on macOS and Wayland are now recognized.
+* Fixed the built package, which didn't contain a `dstauffman` package that could be imported.
+* Raised the minimum versions of the optional dependencies to ones that work with numpy v2, and added keras to the `aiml` option.
+* Set the `JAX_LOGGING_LEVEL` environment variable to "INFO" when not already specified, as jax couldn't be imported after `slog`.
 
 ## August 2025 (by David C. Stauffer)
 

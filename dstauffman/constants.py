@@ -28,6 +28,9 @@ HAVE_PYTEST = importlib.util.find_spec("pytest") is not None
 HAVE_SCIPY = importlib.util.find_spec("scipy") is not None
 
 # %% Optional settings
+# Slog renames the standard logging levels (such as "INFO" to "L20"), and jax fails to import when its default level
+# isn't one of the standard names.  Specify it by name instead, which must be done before jax is imported.
+os.environ.setdefault("JAX_LOGGING_LEVEL", "INFO")
 if HAVE_NUMPY:
     import numpy as np
 

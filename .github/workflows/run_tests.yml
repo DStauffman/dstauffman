@@ -14,6 +14,7 @@ env:
 jobs:
   basic_tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       matrix:
         python-version: ["3.14"]
@@ -66,6 +67,7 @@ jobs:
 
   static:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       matrix:
         python-version: ["3.14"]
@@ -159,6 +161,7 @@ jobs:
 
   full_tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       matrix:
         python-version: ["3.14"]
@@ -285,6 +288,7 @@ jobs:
 
   other_versions:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:

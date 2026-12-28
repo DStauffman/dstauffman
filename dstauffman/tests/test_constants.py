@@ -8,6 +8,10 @@ Notes
 """
 
 # %% Imports
+import importlib.util
+import os
+import subprocess
+import sys
 import unittest
 
 import dstauffman as dcs
@@ -70,6 +74,36 @@ class Test_all_values(unittest.TestCase):
         for field in vars(dcs.constants):
             if field.isupper():
                 self.assertTrue(field in self.master, f"Test is missing: {field}")
+
+
+# %% JAX_LOGGING_LEVEL
+class Test_jax_logging_level(unittest.TestCase):
+    r"""
+    Tests the JAX_LOGGING_LEVEL environment variable with the following cases:
+        Not specified
+        Already specified
+        Importing jax
+    """
+
+    @staticmethod
+    def _run(code: str, level: str | None = None) -> str:
+        # Note: must use a new process, as this is only set when first importing the library
+        env = {key: value for key, value in os.environ.items() if key != "JAX_LOGGING_LEVEL"}
+        env["PYTHONPATH"] = os.pathsep.join(x for x in sys.path if x)
+        if level is not None:
+            env["JAX_LOGGING_LEVEL"] = level
+        result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)  # noqa: S603
+        return result.stdout.strip()
+
+    def test_not_specified(self) -> None:
+        self.assertEqual(self._run("import dstauffman, os; print(os.environ['JAX_LOGGING_LEVEL'])"), "INFO")
+
+    def test_already_specified(self) -> None:
+        self.assertEqual(self._run("import dstauffman, os; print(os.environ['JAX_LOGGING_LEVEL'])", "ERROR"), "ERROR")
+
+    @unittest.skipIf(importlib.util.find_spec("jax") is None, "Skipping due to missing jax dependency.")
+    def test_jax(self) -> None:
+        self.assertEqual(self._run("import dstauffman, jax; print(jax.config.jax_logging_level)"), "INFO")
 
 
 # %% Unit test execution

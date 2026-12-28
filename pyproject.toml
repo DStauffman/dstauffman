@@ -15,7 +15,8 @@ authors = [
 maintainers = [
   {name = "David C. Stauffer", email = "dstauffman@yahoo.com"},
 ]
-license = { file = "LICENSE" }
+license = "LGPL-3.0-or-later"
+license-files = ["LICENSE.txt"]
 keywords = ["numerical", "analysis", "plotting", "quaternions", "estimation"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -23,10 +24,10 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Natural Language :: English",
     "Programming Language :: Python :: 3",
-    "Programming Langauge :: Python :: 3.12",
-    "Programming Langauge :: Python :: 3.13",
-    "Programming Langauge :: Python :: 3.14",
-    "Programming Langauge :: Python :: 3.15",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering",
     "Topic :: Scientific/Engineering :: Astronomy",
     "Topic :: Scientific/Engineering :: Information Analysis",
@@ -39,9 +40,9 @@ classifiers = [
 
 [project.optional-dependencies]
 # Note: static excludes numba/datashader for mypy type checking (as they don't play well together)
-numeric = ["h5py>=3.7", "matplotlib>=3.7", "numpy>=2.0", "pandas>=2.0", "pyarrow>=14.0", "PySide6>=6.12", "qtpy>=2.2", "scipy>=1.10", "tblib>=1.7"]
-shader = ["dstauffman[numeric]", "datashader>=0.15", "numba>=0.57"]
-aiml = ["jax>=0.10.0"]
+numeric = ["h5py>=3.11", "matplotlib>=3.9", "numpy>=2.0", "pandas>=2.2.2", "pyarrow>=16.0", "PySide6>=6.12", "qtpy>=2.4", "scipy>=1.13", "tblib>=1.7"]
+shader = ["dstauffman[numeric]", "datashader>=0.17", "numba>=0.61"]
+aiml = ["jax>=0.10.0", "keras>=3.4", "scipy>=1.13"]
 
 [dependency-groups]
 spyder = ["spyder-kernels>=2.4"]
@@ -57,7 +58,7 @@ Changelog = "https://github.com/DStauffman/dstauffman/blob/main/CHANGELOG.md"
 dcs = "dstauffman.__main__:main"
 
 [tool.setuptools.packages.find]
-where = ["dstauffman", "scripts"]
+include = ["dstauffman*"]
 
 [tool.setuptools.package-data]
 dstauffman = ["CHANGELOG.md", "LICENSE.txt", "pyproject.toml", "README.rst", "*.png", "*.pdf", "*.rst", "*.tex", "*.bat", "*.sh"]
