@@ -596,6 +596,7 @@ def quat_times_vector_single(quat: _Q, v: _V, inplace: bool = False) -> _Q:
     -----
     #.  Adapted from GARSE by David C. Stauffer in April 2015.
     #.  This function will broadcast a single vector or quaternion to the other dimension
+    #.  The inputs must be floats.  Integers raise a TypingError when numba is installed.
 
     References
     ----------

@@ -15,6 +15,7 @@ Notes
 from __future__ import annotations
 
 import doctest
+from enum import Enum
 from typing import Any, Final, overload, TYPE_CHECKING
 import unittest
 
@@ -28,6 +29,7 @@ if HAVE_NUMPY:
     import numpy as np
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
     from numpy.typing import NDArray
@@ -39,6 +41,83 @@ if TYPE_CHECKING:
 
 # %% Constants
 _EPS: Final = float(np.finfo(float).eps) if HAVE_NUMPY else 2.220446049250313e-16
+
+
+# %% _read_matlab_names
+def _read_matlab_names(file: h5py.File) -> list[str]:
+    r"""
+    Read the table of names that MATLAB stores for the objects and enumerations within a v7.3 *.mat file.
+
+    Parameters
+    ----------
+    file : class h5py.File
+        Opened *.mat file
+
+    Returns
+    -------
+    names : list of str
+        Names in the order they are stored, note that MATLAB refers to them using one-based indices
+
+    Notes
+    -----
+    #.  Written by David C. Stauffer in December 2026.
+    #.  MATLAB doesn't document this format.  The first cell in the MCOS subsystem is an array of bytes, which starts
+        with ten uint32 values.  The second value is the number of names, and the third is the byte where the names end.
+        The names are null terminated and start right after those ten values.
+
+    """
+    header_size = 40
+    if "#subsystem#/MCOS" not in file:
+        raise ValueError("The MATLAB file has no table of names, so its enumerations cannot be decoded.")
+    raw = file[file["#subsystem#/MCOS"][()].flat[0]][()].tobytes()
+    if len(raw) < header_size:
+        raise ValueError("Unexpected format for the MATLAB table of names, so its enumerations cannot be decoded.")
+    num_names, end = (int(x) for x in np.frombuffer(raw, dtype="<u4", count=3)[1:])
+    names = raw[header_size:end].split(b"\x00")[:-1]
+    if not header_size <= end <= len(raw) or len(names) < num_names:
+        raise ValueError("Unexpected format for the MATLAB table of names, so its enumerations cannot be decoded.")
+    return [name.decode() for name in names[:num_names]]
+
+
+# %% _decode_matlab_enum
+def _decode_matlab_enum(grp: h5py.Group, class_name: str, members: Iterable[Any]) -> NDArray[Any]:
+    r"""
+    Decode a MATLAB enumeration array by matching the names in the file to the given enumeration members.
+
+    Parameters
+    ----------
+    grp : class h5py.Group
+        Group containing the MATLAB enumeration
+    class_name : str
+        Name of the MATLAB enumeration class
+    members : iterable of enum.Enum
+        Python enumeration, or a list of its members
+
+    Returns
+    -------
+    ndarray
+        Values of the enumeration, in the same shape as MATLAB
+
+    Notes
+    -----
+    #.  Written by David C. Stauffer in December 2026.
+    #.  The `ValueIndices` are zero-based indices into only the unique values used by this array, and not into the full
+        enumeration.  The `ValueNames` are the one-based indices of the names for those unique values.
+
+    """
+    lookup = {}
+    for member in members:
+        if not isinstance(member, Enum):
+            raise TypeError(f'The decoder ring for "{class_name}" must contain enumeration members, not {member!r}.')
+        lookup[member.name] = member
+    all_names = _read_matlab_names(grp.file)
+    names = [all_names[i - 1] for i in grp["ValueNames"][()].flat]
+    missing = [name for name in names if name not in lookup]
+    if missing:
+        raise ValueError(f'The decoder ring for "{class_name}" is missing these MATLAB names: {missing}.')
+    # Note: data is transposed due to how Matlab stores columnwise
+    ix = grp["ValueIndices"][()].T
+    return np.array([lookup[names[i]] for i in ix.flat]).reshape(ix.shape)
 
 
 # %% load_matlab
@@ -61,7 +140,8 @@ def load_matlab(
     squeeze : bool, optional, default is True
         Whether to squeeze any singleton vectors down a dimension
     enums : dict[str, Any], optional
-        Decoder ring for Matlab enums, as the details of how they are actually saved is magic
+        Decoder ring for Matlab enums, where the keys are the names of the MATLAB classes, and the values are the
+        equivalent python enumerations (or lists of their members).  Members are matched by name.
 
     Returns
     -------
@@ -116,14 +196,13 @@ def load_matlab(
                 else:
                     out[key] = np.squeeze(values) if squeeze else values
             elif "EnumerationInstanceTag" in grp:
-                # likely a MATLAB enumerator???
+                # this is a MATLAB enumeration
                 class_name = grp.attrs["MATLAB_class"].decode()
                 if enums is None or class_name not in enums:
                     raise ValueError(
                         f'Tried to load a MATLAB enumeration class called "{class_name}" without a decoder ring, pass in via `enums`.'
                     )
-                ix = grp["ValueIndices"][()].T
-                values = np.array([enums[class_name][x] for x in ix.flatten()]).reshape(ix.shape)
+                values = _decode_matlab_enum(grp, class_name, enums[class_name])
                 out[key] = np.squeeze(values) if squeeze else values
             else:
                 # call recursively

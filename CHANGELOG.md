@@ -1,5 +1,14 @@
 # Change Log
 
+## December 2026 (by David C. Stauffer)
+
+* Corrected the Greenwich sidereal time constant `JULIAN["tg0_2000"]`, which was off by 0.49 degrees. This changes the results of `long_2_sidereal`, `sidereal_2_long`, `geo_loc_2_ijk` and all the conversions between the IJK (or RA/Dec) and SEZ (or Az/El) frames.
+* Corrected the velocities from `rv_ijk_2_sez`, `rv_sez_2_ijk` and `rv_sez_2_aer`, and the position from `rv_ijk_2_sez`.
+* Allowed `ijk_2_sez`, `sez_2_ijk` and `eclipse_fraction` to mix single and multiple inputs.
+* Wrapped the right ascension from `get_sun_radec_approx` to be from 0 to 2*pi, and protected `beta_from_oe` from round-off.
+* Fixed `load_matlab` to decode MATLAB enumerations by name. It previously could return the wrong values without any error. The `enums` input must now contain python enumerations or lists of their members.
+* Fixed the "sofair" algorithm in `ecf2geod` to be accurate at and near the poles, where it could return NaNs.
+
 ## August 2025 (by David C. Stauffer)
 
 * Large refactor of plotting routines.

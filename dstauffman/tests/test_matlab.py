@@ -15,6 +15,8 @@ from slog import IntEnumPlus
 
 import dstauffman as dcs
 
+if dcs.HAVE_H5PY:
+    import h5py
 if dcs.HAVE_NUMPY:
     import numpy as np
 
@@ -33,12 +35,54 @@ class _Gender(IntEnumPlus):
     # fmt: on
 
 
+# %% _read_matlab_names
+@unittest.skipIf(not dcs.HAVE_H5PY or not dcs.HAVE_NUMPY, "Skipping due to missing h5py/numpy dependency.")
+class Test__read_matlab_names(unittest.TestCase):
+    r"""
+    Tests the _read_matlab_names function with the following cases:
+        Nominal
+        No table
+        Bad formats
+    """
+
+    def test_nominal(self) -> None:
+        with h5py.File(dcs.get_tests_dir() / "test_enums.mat", "r") as file:
+            names = dcs.matlab._read_matlab_names(file)
+        self.assertEqual(names, ["Gender", "int32.Data", "int32", "Data", "male", "female", "circ_male"])
+
+    def test_no_table(self) -> None:
+        filename = dcs.get_tests_dir() / "test_numbers.mat"
+        with h5py.File(filename, "r") as file, self.assertRaisesRegex(ValueError, "has no table of names"):
+            dcs.matlab._read_matlab_names(file)
+
+    def test_bad_formats(self) -> None:
+        text = b"one\x00two\x00"
+        cases = {
+            "too short": b"\x00" * 8,
+            "too few names": np.array([3, 3, 48, 0, 0, 0, 0, 0, 0, 0], dtype="<u4").tobytes() + text,
+            "ends after data": np.array([3, 2, 100, 0, 0, 0, 0, 0, 0, 0], dtype="<u4").tobytes() + text,
+            "ends in header": np.array([3, 0, 8, 0, 0, 0, 0, 0, 0, 0], dtype="<u4").tobytes() + text,
+        }
+        for label, raw in cases.items():
+            # Note: this file only exists in memory
+            with self.subTest(label), h5py.File("bad.mat", "w", driver="core", backing_store=False) as file:
+                file["cell"] = np.frombuffer(raw, dtype=np.uint8)
+                file.create_dataset("#subsystem#/MCOS", data=np.array([file["cell"].ref], dtype=h5py.ref_dtype))
+                with self.assertRaisesRegex(ValueError, "Unexpected format"):
+                    dcs.matlab._read_matlab_names(file)
+
+
 # %% load_matlab
 @unittest.skipIf(not dcs.HAVE_H5PY or not dcs.HAVE_NUMPY, "Skipping due to missing h5py/numpy dependency.")
 class Test_load_matlab(unittest.TestCase):
     r"""
     Tests the load_matlab function with the following cases:
         Nominal
+        Structure
+        Variable list
+        Enums (as members, as a class, in a different order, unsqueezed, and with bad decoder rings)
+        Cell arrays
+        Nested
     """
 
     def setUp(self) -> None:
@@ -76,12 +120,32 @@ class Test_load_matlab(unittest.TestCase):
         out = dcs.load_matlab(self.filename2, varlist=["y"])
         self.assertEqual(out.keys(), set())
 
-    @unittest.expectedFailure
     def test_enum(self) -> None:
-        # Enum test case not working.  Need to better understand how categorical arrays are stored.
         out = dcs.load_matlab(self.filename3, enums=self.enums)
         self.assertEqual(set(out.keys()), {"enum"})
         np.testing.assert_array_equal(out["enum"], self.exp_enum)
+
+    def test_enum_class(self) -> None:
+        out = dcs.load_matlab(self.filename3, enums={"Gender": _Gender})
+        np.testing.assert_array_equal(out["enum"], self.exp_enum)
+
+    def test_enum_order(self) -> None:
+        # members are matched by name, so their order shouldn't matter
+        out = dcs.load_matlab(self.filename3, enums={"Gender": self.enums["Gender"][::-1]})
+        np.testing.assert_array_equal(out["enum"], self.exp_enum)
+
+    def test_enum_no_squeeze(self) -> None:
+        out = dcs.load_matlab(self.filename3, enums=self.enums, squeeze=False)
+        self.assertEqual(out["enum"].shape, (1, 6))
+        np.testing.assert_array_equal(out["enum"], self.exp_enum[np.newaxis, :])
+
+    def test_enum_missing_member(self) -> None:
+        with self.assertRaisesRegex(ValueError, r"missing these MATLAB names: \['circ_male'\]"):
+            dcs.load_matlab(self.filename3, enums={"Gender": [_Gender.male, _Gender.female]})
+
+    def test_enum_not_members(self) -> None:
+        with self.assertRaisesRegex(TypeError, "must contain enumeration members"):
+            dcs.load_matlab(self.filename3, enums={"Gender": [0, 1, 2, 3, 4, 5]})
 
     def test_unknown_enum(self) -> None:
         with self.assertRaises(ValueError):
@@ -107,7 +171,7 @@ class Test_load_matlab(unittest.TestCase):
         np.testing.assert_array_equal(out["x"]["r"], self.row_nums_1d)
         np.testing.assert_array_equal(out["x"]["c"], self.col_nums_1d)
         np.testing.assert_array_equal(out["x"]["m"], self.mat_nums)
-        # np.testing.assert_array_equal(out['enum'], self.exp_enum) # TODO: fix this one along with the other case
+        np.testing.assert_array_equal(out["enum"], self.exp_enum)
         np.testing.assert_array_equal(out["cdat"][0], self.row_nums_1d)
         np.testing.assert_array_equal(out["cdat"][1], self.col_nums_1d)
         np.testing.assert_array_equal(out["cdat"][2], self.mat_nums)
@@ -118,7 +182,7 @@ class Test_load_matlab(unittest.TestCase):
         np.testing.assert_array_equal(out["data"]["y"]["c"], self.col_nums_1d + self.offsets["c"])
         np.testing.assert_array_equal(out["data"]["y"]["m"], self.mat_nums + self.offsets["m"])
         np.testing.assert_array_equal(out["data"]["z"]["a"], np.array([1.0, 2.0, 3.0]))
-        # np.testing.assert_array_equal(out['data']['z']['b'], self.exp_enum) # TODO: fix this one along with the other case
+        np.testing.assert_array_equal(out["data"]["z"]["b"], self.exp_enum)
         np.testing.assert_array_equal(out["data"]["c"][0], self.row_nums_1d)
         np.testing.assert_array_equal(out["data"]["c"][1], self.col_nums_1d)
         np.testing.assert_array_equal(out["data"]["c"][2], self.mat_nums)

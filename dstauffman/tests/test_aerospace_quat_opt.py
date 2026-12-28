@@ -15,6 +15,8 @@ from nubs import HAVE_NUMBA
 from dstauffman import HAVE_NUMPY
 import dstauffman.aerospace as space
 
+if HAVE_NUMBA:
+    from numba.core.errors import TypingError
 if HAVE_NUMPY:
     import numpy as np
 
@@ -399,13 +401,14 @@ class Test_aerospace_quat_times_vector_single(unittest.TestCase):
         self.out = np.array([[-1, 2], [0, 0], [0, 0]])
 
     def test_integers(self) -> None:
-        # Expected to fail until numba supports @ for matrix multiplication for integers.
-        for i in range(2):  # pragma: no cover
-            vec = space.quat_times_vector_single(self.quat[:, i], self.vec[:, i])
-            np.testing.assert_array_almost_equal(vec, self.out[:, i])
-
-    if HAVE_NUMBA:
-        test_integers = unittest.expectedFailure(test_integers)
+        # The function is only meant for floats, and numba enforces that, as it doesn't support @ for integers.
+        for i in range(2):
+            if HAVE_NUMBA:
+                with self.assertRaises(TypingError):
+                    space.quat_times_vector_single(self.quat[:, i], self.vec[:, i])
+            else:  # pragma: no cover
+                vec = space.quat_times_vector_single(self.quat[:, i], self.vec[:, i])
+                np.testing.assert_array_almost_equal(vec, self.out[:, i])
 
     def test_nominal(self) -> None:
         for i in range(2):

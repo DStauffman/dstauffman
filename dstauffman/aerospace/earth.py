@@ -178,9 +178,8 @@ def ecf2geod(
     X axis of the ECEF frame is lined up with the prime meridian,
     the Z axis is through the north pole, and the Y axis completes a right handed
     coordinate system. It also assumes q > 0 in the algorithm which corresponds
-    to the magnitude of x being greater than ~43 km. Sofair has numerical precision issues near
-    the poles unless done in quad precision, which currently is not available in numpy (quaddtype
-    has active development as of Sep 2024 though).
+    to the magnitude of x being greater than ~43 km. The latitude is calculated with an arctangent
+    instead of an arcsine, as the arcsine loses precision near the poles.
 
     The "olson" algorithm is based off of this original paper:
     Olson, D. K., Converting Earth-Centered, Earth-Fixed Coordinates to
@@ -268,8 +267,7 @@ def ecf2geod(
         w    = (c - u) / 2
         zz   = np.sign(z) * np.sqrt(q) * (w + np.sqrt(np.sqrt(t**2 + v) - u * w - t / 2 - 1 / 4))
         Ne   = a * np.sqrt(1 + eps2 * zz**2 / b**2)  # noqa: N806
-        ang  = (eps2 + 1) * zz / Ne
-        lat  = np.arcsin(ang, out=np.full(ang.shape, np.nan), where=np.abs(ang) <= 1.0)
+        lat  = np.arctan2(z + eps2 * zz, r0)  # Note: equivalent to arcsin((eps2 + 1) * zz / Ne), but accurate at the poles
         lon  = np.arctan2(y, x)
         alt  = r0 * np.cos(lat) + z * np.sin(lat) - a**2 / Ne
         # fmt: on

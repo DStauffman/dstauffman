@@ -7,7 +7,7 @@ Notes
 
 """  # pylint: disable=too-many-lines
 
-# ruff: noqa: N803, N806
+# ruff: noqa: N806
 
 # %% Imports
 from __future__ import annotations
@@ -90,6 +90,47 @@ def dot(x: _N, y: _N) -> _N:
 def cross(x: _N, y: _N) -> _N:
     r"""Cross product between two vectors."""
     return np.cross(x.T, y.T).T
+
+
+# %% Functions - _check_sizes
+def _check_sizes(vec: _N, geo_loc: _N, *, func: str, name: str) -> None:
+    r"""Checks that the vectors and geographic locations are 3xN arrays with compatible lengths."""
+    m, n = vec.shape
+    if m != 3:
+        raise ValueError(f"{func} expects an array of 3 dimensional vectors for {name}")
+    m, length = geo_loc.shape
+    if m != 3:
+        raise ValueError(f"{func} expects an array of 3 dimensional vectors for geo_loc")
+    if n not in (1, length) and length != 1:
+        raise ValueError(f"{name} and geo_loc must be arrays of the same length")
+
+
+# %% Functions - _rotate_ijk_2_sez
+def _rotate_ijk_2_sez(vec: _N, geo_loc: _N, time_jd: _N) -> _N:
+    r"""Rotates a vector from the IJK to the SEZ frame, without translating to the observer's position."""
+    i, j, k = vec
+    L = geo_loc[0, ...]
+    theta = long_2_sidereal(geo_loc[1, ...], time_jd)
+    # fmt: off
+    s =  np.sin(L) * np.cos(theta) * i + np.sin(L) * np.sin(theta) * j - np.cos(L) * k
+    e = -np.sin(theta)             * i + np.cos(theta)             * j
+    z =  np.cos(L) * np.cos(theta) * i + np.cos(L) * np.sin(theta) * j + np.sin(L) * k
+    # fmt: on
+    return np.vstack((s, e, z))
+
+
+# %% Functions - _rotate_sez_2_ijk
+def _rotate_sez_2_ijk(vec: _N, geo_loc: _N, time_jd: _N) -> _N:
+    r"""Rotates a vector from the SEZ to the IJK frame, without translating to the center of the Earth."""
+    s, e, z = vec
+    L = geo_loc[0, ...]
+    theta = long_2_sidereal(geo_loc[1, ...], time_jd)
+    # fmt: off
+    i =  np.sin(L) * np.cos(theta) * s - np.sin(theta) * e + np.cos(L) * np.cos(theta) * z
+    j =  np.sin(L) * np.sin(theta) * s + np.cos(theta) * e + np.cos(L) * np.sin(theta) * z
+    k = -np.cos(L)                 * s                     + np.sin(L)                 * z
+    # fmt: on
+    return np.vstack((i, j, k))
 
 
 # %% Functions - jd_to_numpy
@@ -336,8 +377,8 @@ def geo_loc_2_ijk(geo_loc: _N, time_jd: _N) -> _N:
     >>> R = geo_loc_2_ijk(np.array([0.65, -2.13, 4.]), 2454587)
     >>> with np.printoptions(precision=5):
     ...     print(R)  # doctest: +NORMALIZE_WHITESPACE
-    [[  641795.75243]
-     [-5043096.63067]
+    [[  598394.87495]
+     [-5048430.3489 ]
      [ 3838833.11215]]
 
     """
@@ -378,55 +419,10 @@ def ijk_2_rdr(ijk: _N) -> _N:
 # %% Functions - ijk_2_sez
 def ijk_2_sez(ijk: _N, geo_loc: _N, time_jd: _N) -> _N:
     r"""Converts IJK coordinates to SEZ coordinates."""
-
-    def _find_D(L: _FN, theta: _FN) -> _N:  # noqa: N802
-        r"""Calculate the IJK to SEZ transformation matrix from L and theta."""
-        # fmt: off
-        return np.array([
-            [ np.sin(L) * np.cos(theta), np.sin(L) * np.sin(theta), -np.cos(L)],
-            [-np.sin(theta)            , np.cos(theta)            , 0.0       ],
-            [ np.cos(L) * np.cos(theta), np.cos(L) * np.sin(theta),  np.sin(L)],
-        ])
-        # fmt: on
-
-    # find vector to observer in IJK frame
-    R = geo_loc_2_ijk(geo_loc, time_jd)
-    # calculate SEZ vector in IJK frame by subtracting position on Earth in IJK
-    sez_in_ijk = ijk - R
-    # find the size of the input array
-    m, n = ijk.shape
-    if m != 3:
-        raise ValueError("ijk_2_sez expects an array of 3 dimensional vectors for sez")
-    m, length = geo_loc.shape
-    if m != 3:
-        raise ValueError("ijk_2_sez expects an array of 3 dimensional vectors for geo_loc")
-    # pull out data from geo_loc
-    L = geo_loc[0, ...]
-    lambda_ = geo_loc[1, ...]
-    # find sidereal time
-    theta = long_2_sidereal(lambda_, time_jd)
-    # initialize output
-    sez = np.zeros((m, n))
-    # create transformation matrix for four different size combinations, and
-    # then transform the SEZ vector from the IJK frame to the SEZ frame
-    if n == 1 and length == 1:
-        D = _find_D(L, theta)
-        sez = D * sez_in_ijk
-    elif n == 1 and length != 1:
-        for i in range(length):
-            D = _find_D(L[i], theta[i])
-            sez[:, i] = D @ sez_in_ijk
-    elif n != 1 and length == 1:
-        D = _find_D(L, theta)
-        for i in range(n):
-            sez[:, i] = D @ sez_in_ijk[:, i]
-    elif n == length:
-        for i in range(n):
-            D = _find_D(L[i], theta[i])
-            sez[:, i] = D @ sez_in_ijk[:, i]
-    else:
-        raise ValueError("ijk and geo_loc must be arrays of the same length")
-    return sez
+    # check the sizes, where a single vector or a single location is applied to all of the other
+    _check_sizes(ijk, geo_loc, func="ijk_2_sez", name="ijk")
+    # subtract the observer's position and then rotate to the SEZ frame
+    return _rotate_ijk_2_sez(ijk - geo_loc_2_ijk(geo_loc, time_jd), geo_loc, time_jd)
 
 
 # %% Functions - long_2_sidereal
@@ -459,7 +455,7 @@ def long_2_sidereal(lon: _N, time_jd: _N) -> _N:
     >>> time_jd = 2454587
     >>> theta = long_2_sidereal(lon, time_jd)
     >>> print(f"{theta:.8f}")
-    4.83897078
+    4.83036939
 
     """
     # epoch
@@ -520,55 +516,10 @@ def sez_2_aer(sez: _N) -> _N:
 # %% Functions - sez_2_ijk
 def sez_2_ijk(sez: _N, geo_loc: _N, time_jd: _N) -> _N:
     r"""Converts SEZ coordinates to IJK coordinates."""
-
-    def _find_D(L: _FN, theta: _FN) -> _N:  # noqa: N802
-        r"""Calculate the SEZ to IJK transformation matrix from L and theta."""
-        # fmt: off
-        return np.array([
-            [ np.sin(L) * np.cos(theta), -np.sin(theta), np.cos(L) * np.cos(theta)],
-            [ np.sin(L) * np.sin(theta),  np.cos(theta), np.cos(L) * np.sin(theta)],
-            [-np.cos(L)                ,  0.0          , np.sin(L)                ],
-        ])
-        # fmt: on
-
-    # find the size of the input array
-    m, n = sez.shape
-    if m != 3:
-        raise ValueError("ijk_2_sez expects an array of 3 dimensional vectors for sez")
-    m, length = geo_loc.shape
-    if m != 3:
-        raise ValueError("ijk_2_sez expects an array of 3 dimensional vectors for geo_loc")
-    # pull out data from geo_loc
-    L = geo_loc[0, ...]
-    lambda_ = geo_loc[1, ...]
-    # find sidereal time
-    theta = long_2_sidereal(lambda_, time_jd)
-    # initialize output
-    sez_in_ijk = np.zeros((m, n))
-    # create transformation matrix for four different size combinations, and
-    # then transform the SEZ vector from the IJK frame to the SEZ frame
-    if n == 1 and length == 1:
-        D = _find_D(L, theta)
-        sez_in_ijk[:] = D @ sez
-    elif n == 1 and length != 1:
-        for i in range(length):
-            D = _find_D(L[i], theta[i])
-            sez_in_ijk[:, i] = D @ sez
-    elif n != 1 and length == 1:
-        D = _find_D(L, theta)
-        for i in range(n):
-            sez_in_ijk[:, i] = D @ sez[:, i]
-    elif n == length:
-        for i in range(n):
-            D = _find_D(L[i], theta[i])
-            sez_in_ijk[:, i] = D @ sez[:, i]
-    else:
-        raise ValueError("sez and geo_loc must be arrays of the same length")
-    # find vector to observer's position
-    R = geo_loc_2_ijk(geo_loc, time_jd)
-    # add position vector to SEZ position
-    ijk = sez_in_ijk + R
-    return ijk
+    # check the sizes, where a single vector or a single location is applied to all of the other
+    _check_sizes(sez, geo_loc, func="sez_2_ijk", name="sez")
+    # rotate to the IJK frame and then add the observer's position
+    return _rotate_sez_2_ijk(sez, geo_loc, time_jd) + geo_loc_2_ijk(geo_loc, time_jd)
 
 
 # %% Functions - rv_aer_2_ijk
@@ -619,20 +570,38 @@ def rv_ijk_2_aer(r_ijk: _N, v_ijk: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N
 # %% Functions - rv_ijk_2_sez
 def rv_ijk_2_sez(r_ijk: _N, v_ijk: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N]:
     r"""Converts position and velocity from IJK to SEZ cartesian."""
-    # transform position from SEZ to IJK frame
-    r_sez = sez_2_ijk(r_ijk, geo_loc, time_jd)
-    # TODO: is this really true?
-    v_sez = v_ijk
+    # transform position from IJK to SEZ frame
+    r_sez = ijk_2_sez(r_ijk, geo_loc, time_jd)
+    # calculate omega vector (Earth spins about k axis)
+    omega_vector = np.array([[0.0], [0.0], [EARTH["omega"]]])
+    # remove the velocity due to the rotation of the Earth, and then express in the SEZ frame
+    v_sez = _rotate_ijk_2_sez(v_ijk - cross(omega_vector, r_ijk), geo_loc, time_jd)
     return (r_sez, v_sez)
 
 
 # %% Functions - rv_sez_2_aer
 def rv_sez_2_aer(r_sez: _N, v_sez: _N) -> tuple[_N, _N]:
-    r"""Converts position and velocity SEZ cartesion to Az/El/range."""
+    r"""
+    Converts position and velocity SEZ cartesion to Az/El/range.
+
+    Notes
+    -----
+    #.  The azimuth and elevation rates are undefined when the position is directly overhead.
+
+    """
     # transform position from SEZ to AER frame
     r_aer = sez_2_aer(r_sez)
-    # TODO: calculate v_aer - don't think this is correct.
-    v_aer = sez_2_aer(v_sez)
+    # pull out components and their derivatives
+    x, y, z = r_sez
+    x_dot, y_dot, z_dot = v_sez
+    rho = r_aer[2, ...]
+    # calculate horizontal distance
+    horiz = np.sqrt(x**2 + y**2)
+    # differentiate the position equations
+    rho_dot = (x * x_dot + y * y_dot + z * z_dot) / rho
+    az_dot = (y * x_dot - x * y_dot) / horiz**2
+    el_dot = (z_dot - rho_dot * z / rho) / horiz
+    v_aer = np.vstack((az_dot, el_dot, rho_dot))
     return (r_aer, v_aer)
 
 
@@ -642,11 +611,9 @@ def rv_sez_2_ijk(r_sez: _N, v_sez: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N
     # transform position from SEZ to IJK frame
     r_ijk = sez_2_ijk(r_sez, geo_loc, time_jd)
     # express SEZ velocity in IJK frame
-    v_sez_in_ijk = sez_2_ijk(v_sez, np.array([0.0, 0.0, -EARTH["a"]]), time_jd)
-    # number of vectors
-    n = r_sez.shape[1]
+    v_sez_in_ijk = _rotate_sez_2_ijk(v_sez, geo_loc, time_jd)
     # calculate omega vector (Earth spins about k axis)
-    omega_vector = np.repeat(np.array([0.0, 0.0, EARTH["omega"]]), (1, n))
+    omega_vector = np.array([[0.0], [0.0], [EARTH["omega"]]])
     # calculate velocity in IJK frame
     v_ijk = v_sez_in_ijk + cross(omega_vector, r_ijk)
     return (r_ijk, v_ijk)
@@ -711,7 +678,7 @@ def get_sun_radec_approx(time_jd: _FN) -> tuple[np.floating, np.floating] | tupl
 
     # right ascension
     t = np.tan(0.5 * epsilon) ** 2
-    ra = lamd - t * np.sin(2.0 * lamd) + 0.5 * t**2 * np.sin(4.0 * lamd)
+    ra = np.mod(lamd - t * np.sin(2.0 * lamd) + 0.5 * t**2 * np.sin(4.0 * lamd), TAU)
     # declination
     dec = np.arcsin(np.sin(epsilon) * np.sin(lamd))
 
@@ -1040,7 +1007,8 @@ def beta_from_oe(raan: _FN, inclination: _FN, time_jd: _FN) -> np.floating | _N:
         - np.sin(Ls) * np.cos(ob) * np.cos(raan) * np.sin(inclination)
         + np.sin(Ls) * np.sin(ob) * np.cos(inclination)
     )
-    return np.arcsin(sin_beta)  # type: ignore[no-any-return]
+    # protect against round-off when the Sun is normal to the orbit plane
+    return np.arcsin(np.clip(sin_beta, -1.0, 1.0))  # type: ignore[no-any-return]
 
 
 # %% Functions - eclipse_fraction
@@ -1082,9 +1050,8 @@ def eclipse_fraction(altitude: _FN, beta: _FN) -> np.floating | _N:
     0.4740
 
     """
-    # force inputs to be ndarrays so they can be indexed
-    beta = np.asanyarray(beta)
-    altitude = np.asanyarray(altitude)
+    # force inputs to be ndarrays of the same shape so they can be indexed
+    altitude, beta = np.broadcast_arrays(altitude, beta)
     # alias the Earth radius
     Re = EARTH["a"]
     # find the limit of when you have any eclipse

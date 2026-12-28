@@ -30,6 +30,57 @@ if HAVE_NUMPY:
     import numpy as np
 
 
+# %% plotting.generic._build_indices
+@unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
+class Test_plotting_generic__build_indices(unittest.TestCase):
+    r"""
+    Tests the plotting.generic._build_indices function with the following cases:
+        No times
+        All empty
+        Some empty (x2)
+        Different times
+        Shared time
+    """
+
+    def setUp(self) -> None:
+        self.time = np.arange(5.0)
+        self.empty = np.array([])
+
+    def test_no_times(self) -> None:
+        ix = plot.generic._build_indices([], -np.inf, np.inf)
+        self.assertEqual(ix, {"pts": [], "one": []})
+
+    def test_all_empty(self) -> None:
+        ix = plot.generic._build_indices([self.empty, self.empty.copy()], -np.inf, np.inf)
+        self.assertEqual(ix["pts"], [])
+        self.assertEqual([x.size for x in ix["one"]], [0, 0])
+
+    def test_first_empty(self) -> None:
+        ix = plot.generic._build_indices([self.empty, self.time], -np.inf, np.inf)
+        self.assertEqual(ix["pts"], [0.0, 4.0])
+        self.assertEqual([x.size for x in ix["one"]], [0, 5])
+
+    def test_last_empty(self) -> None:
+        ix = plot.generic._build_indices([self.time, self.empty], -np.inf, np.inf)
+        self.assertEqual(ix["pts"], [0.0, 4.0])
+        self.assertEqual([x.size for x in ix["one"]], [5, 0])
+
+    def test_different_times(self) -> None:
+        ix = plot.generic._build_indices([self.time, self.time + 2.0], 1.0, 5.0)
+        self.assertEqual(ix["pts"], [1.0, 5.0])
+        self.assertEqual(len(ix["one"]), 2)
+        np.testing.assert_array_equal(ix["one"][0], [False, True, True, True, True])
+        np.testing.assert_array_equal(ix["one"][1], [True, True, True, True, False])
+
+    def test_shared_time(self) -> None:
+        # should have exactly one set of indices per channel
+        ix = plot.generic._build_indices([self.time, self.time, self.time], 1.0, 3.0, label="two")
+        self.assertEqual(ix["pts"], [1.0, 3.0])
+        self.assertEqual(len(ix["two"]), 3)
+        for this_ix in ix["two"]:
+            np.testing.assert_array_equal(this_ix, [False, True, True, True, False])
+
+
 # %% plotting.make_time_plot
 @unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_make_time_plot(unittest.TestCase):

@@ -163,7 +163,8 @@ def _build_indices(
         # case where all the time vectors are exactly the same
         temp_ix = get_rms_indices(times[0], xmin=rms_xmin, xmax=rms_xmax)
         ix["pts"] = temp_ix["pts"]
-        ix[label] = [temp_ix["one"]]
+        ix[label] = [temp_ix["one"]] * len(times)
+        return ix
     for i, this_time in enumerate(times):
         # general case
         temp_ix = get_rms_indices(this_time, xmin=rms_xmin, xmax=rms_xmax)  # type: ignore[arg-type]

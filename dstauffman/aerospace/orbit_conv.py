@@ -711,7 +711,7 @@ def sidereal_2_long(theta: _FN, t: _FN) -> np.floating | _N:
     >>> jd = 2454587
     >>> lon = sidereal_2_long(theta, jd)
     >>> print(f"{lon:.8f}")
-    -2.12997078
+    -2.12136939
 
     """
     # epoch

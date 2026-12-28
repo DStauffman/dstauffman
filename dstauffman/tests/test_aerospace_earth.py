@@ -145,6 +145,7 @@ class Test_aerospace_ecf2geod(unittest.TestCase):
         Bad Units
         Bad Output
         Bad Algorithm
+        Sofair algorithm (nominal and near the poles)
     """
 
     def setUp(self) -> None:
@@ -210,11 +211,21 @@ class Test_aerospace_ecf2geod(unittest.TestCase):
             space.ecf2geod(self.xyz, algorithm="bad")
         self.assertEqual(str(err.exception), 'Unknown algorithm: "bad"')
 
-    @unittest.expectedFailure
     def test_alt_algorithm(self) -> None:
-        # TODO: need to fix the poles in sofair algorithm
-        lla = space.ecf2geod(self.xyz, algorithm="sofair")
-        np.testing.assert_array_almost_equal(lla, self.lla, decimal=self.decimal)
+        lat, lon, alt = space.ecf2geod(*self.xyz, output="split", algorithm="sofair")
+        np.testing.assert_array_almost_equal(lat, self.lla[0, :], decimal=self.decimal)
+        np.testing.assert_array_almost_equal(lon, self.lla[1, :], decimal=self.decimal)
+        np.testing.assert_allclose(alt, self.lla[2, :], rtol=0, atol=1e-6)
+
+    def test_sofair_near_poles(self) -> None:
+        offset = np.hstack([0.0, np.logspace(-10, -1, 200)])
+        lat = np.hstack([np.pi / 2 - offset, offset - np.pi / 2])
+        for alt in (-1e4, 0.0, 4e5):
+            with self.subTest(alt=alt):
+                xyz = space.geod2ecf(np.vstack([lat, np.full(lat.shape, 0.5), np.full(lat.shape, alt)]))
+                out_lat, _, out_alt = space.ecf2geod(xyz[0], xyz[1], xyz[2], output="split", algorithm="sofair")
+                np.testing.assert_allclose(out_lat, lat, rtol=0, atol=1e-10)
+                np.testing.assert_allclose(out_alt, alt, rtol=0, atol=1e-6)
 
 
 # %% aerospace.find_earth_intersect
