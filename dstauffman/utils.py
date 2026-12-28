@@ -1335,6 +1335,39 @@ def get_username() -> str:
         return os.environ["GITLAB_USER_LOGIN"]
 
 
+# %% Functions - _have_display
+def _have_display() -> bool:
+    r"""
+    Determines if there is a display that windows can be shown on.
+
+    Returns
+    -------
+    bool
+        Whether a display is available
+
+    Notes
+    -----
+    #.  Windows and macOS always have one.  Otherwise there must be an X11 or Wayland display.
+    #.  A display can be specified but not usable, such as from a dropped remote connection.  Qt kills the
+        whole python process when it can't connect, so when matplotlib is available, use it to try first.
+
+    Examples
+    --------
+    >>> from dstauffman.utils import _have_display
+    >>> have_display = _have_display()
+
+    """
+    if IS_WINDOWS or sys.platform == "darwin":
+        return True
+    if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        return False
+    try:
+        from matplotlib._c_internal_utils import display_is_valid  # pylint: disable=import-outside-toplevel  # noqa: PLC0415
+    except ImportError:
+        return True
+    return display_is_valid()
+
+
 # %% Functions - is_datetime
 def is_datetime(time: dt.datetime | ArrayLike | None) -> bool:
     r"""

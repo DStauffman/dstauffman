@@ -13,8 +13,10 @@ from __future__ import annotations
 import datetime as dt
 import os
 import platform
+from types import SimpleNamespace
 from typing import NotRequired, TYPE_CHECKING, TypedDict
 import unittest
+from unittest.mock import MagicMock, patch
 
 from dstauffman import (
     get_tests_dir,
@@ -46,7 +48,7 @@ except ModuleNotFoundError:
 except ImportError:
     _HAVE_QT = False
 
-_HAVE_DISPLAY = IS_WINDOWS or bool(os.environ.get("DISPLAY", None))
+_HAVE_DISPLAY = plot.support._HAVE_DISPLAY
 _HAVE_QT_PLATFORM = "QT_QPA_PLATFORM" not in os.environ or os.environ["QT_QPA_PLATFORM"] != "offscreen"
 
 if TYPE_CHECKING:
@@ -140,7 +142,7 @@ class Test_plotting_ExtraPlotter(unittest.TestCase):
 
 
 # %% plotting.MyCustomToolbar
-@unittest.skipIf(not HAVE_MPL or not _HAVE_QT or not _HAVE_DISPLAY, "Skipping due to missing matplotlib/Qt/DISPLAY dependency.")
+@unittest.skipIf(not HAVE_MPL or not _HAVE_QT, "Skipping due to missing matplotlib/Qt dependency.")
 class Test_plotting_MyCustomToolbar(unittest.TestCase):
     r"""
     Tests the plotting.MyCustomToolbar class with the following cases:
@@ -155,6 +157,9 @@ class Test_plotting_MyCustomToolbar(unittest.TestCase):
     def setUp(self) -> None:
         self.fig1 = plt.figure()
         self.fig2 = plt.figure()
+        if not hasattr(self.fig1.canvas.toolbar, "addWidget"):
+            self.tearDown()
+            self.skipTest("Skipping due to matplotlib not using a Qt backend.")
         # TODO: note that all these attr-defined are false positives in matplotlib v3.8
         self.fig1.toolbar_custom_ = plot.MyCustomToolbar(self.fig1)  # type: ignore[attr-defined]
         self.fig2.toolbar_custom_ = plot.MyCustomToolbar(self.fig2)  # type: ignore[attr-defined]
@@ -197,6 +202,31 @@ class Test_plotting_MyCustomToolbar(unittest.TestCase):
     def tearDown(self) -> None:
         plt.close(self.fig1)
         plt.close(self.fig2)
+
+
+# %% plotting.MyCustomToolbar - without Qt windows
+@unittest.skipIf(not HAVE_MPL or not _HAVE_QT, "Skipping due to missing matplotlib/Qt dependency.")
+class Test_plotting_MyCustomToolbar_no_qt_window(unittest.TestCase):
+    r"""
+    Tests the plotting.MyCustomToolbar class with the following cases:
+        No toolbar (no display)
+        Toolbar from a different GUI
+    """
+
+    def _check_no_buttons(self, toolbar: object) -> None:
+        fig = SimpleNamespace(number=5, canvas=SimpleNamespace(toolbar=toolbar))
+        with patch("dstauffman.plotting.support.QApplication") as mock_qapp:
+            custom = plot.MyCustomToolbar(fig)  # type: ignore[arg-type]
+        self.assertEqual(custom.fig_number, 5)
+        self.assertFalse(hasattr(custom, "btn_next_plot"))
+        # creating an application without a display would kill the whole process
+        mock_qapp.assert_not_called()
+
+    def test_no_toolbar(self) -> None:
+        self._check_no_buttons(None)
+
+    def test_other_gui(self) -> None:
+        self._check_no_buttons(object())
 
 
 # %% plotting.ColorMap
@@ -850,7 +880,7 @@ class Test_plotting_rgb_ints_to_hex(unittest.TestCase):
 
 
 # %% plotting.get_screen_resolution
-@unittest.skipIf(not _HAVE_QT or not _HAVE_QT_PLATFORM, "Skipping due to missing Qt/display dependency.")
+@unittest.skipIf(not _HAVE_QT or not _HAVE_QT_PLATFORM or not _HAVE_DISPLAY, "Skipping due to missing Qt/display dependency.")
 class Test_plotting_get_screen_resolution(unittest.TestCase):
     r"""
     Tests the plotting.get_screen_resolution function with the following cases:
@@ -861,6 +891,22 @@ class Test_plotting_get_screen_resolution(unittest.TestCase):
         screen_width, screen_height = plot.get_screen_resolution()
         self.assertGreater(screen_width, 0)
         self.assertGreater(screen_height, 0)
+
+
+@unittest.skipIf(not _HAVE_QT, "Skipping due to missing Qt dependency.")
+class Test_plotting_get_screen_resolution_no_display(unittest.TestCase):
+    r"""
+    Tests the plotting.get_screen_resolution function with the following cases:
+        No display
+    """
+
+    def test_no_display(self) -> None:
+        with (
+            patch("dstauffman.plotting.support._HAVE_DISPLAY", False),
+            patch("dstauffman.plotting.support.QApplication") as mock_qapp,
+        ):
+            self.assertEqual(plot.get_screen_resolution(), (0, 0))
+        mock_qapp.assert_not_called()
 
 
 # %% plotting.show_zero_ylim
@@ -1211,10 +1257,47 @@ class Test_plotting_plot_classification(unittest.TestCase):
 class Test_plotting_align_plots(unittest.TestCase):
     r"""
     Tests the plotting.align_plots function with the following cases:
-        TBD
+        Given position
+        Position from the first figure
+        No window (no display)
+        Window from a different GUI
+        First figure without a window
     """
 
-    pass  # TODO: write this
+    @staticmethod
+    def _make_fig(x_pos: int, y_pos: int) -> MagicMock:
+        fig = MagicMock()
+        fig.canvas.manager.window.geometry.return_value.getRect.return_value = (x_pos, y_pos, 640, 480)
+        return fig
+
+    def setUp(self) -> None:
+        self.fig1 = self._make_fig(10, 20)
+        self.fig2 = self._make_fig(30, 40)
+        self.no_window = SimpleNamespace(canvas=SimpleNamespace(manager=object()))
+
+    def test_position(self) -> None:
+        plot.align_plots([self.fig1, self.fig2], (50, 60))
+        self.fig1.canvas.manager.window.move.assert_called_once_with(50, 60)
+        self.fig2.canvas.manager.window.move.assert_called_once_with(50, 60)
+
+    def test_position_from_first(self) -> None:
+        plot.align_plots([self.fig1, self.fig2])
+        self.fig1.canvas.manager.window.move.assert_called_once_with(10, 20)
+        self.fig2.canvas.manager.window.move.assert_called_once_with(10, 20)
+
+    def test_no_window(self) -> None:
+        plot.align_plots(self.no_window)  # type: ignore[arg-type]
+        plot.align_plots(self.no_window, (50, 60))  # type: ignore[arg-type]
+
+    def test_other_gui(self) -> None:
+        # Tk windows have a geometry, but it's a string and there is no move method
+        window = SimpleNamespace(geometry=lambda: "640x480+10+20")
+        fig = SimpleNamespace(canvas=SimpleNamespace(manager=SimpleNamespace(window=window)))
+        plot.align_plots(fig)  # type: ignore[arg-type]
+
+    def test_first_without_window(self) -> None:
+        plot.align_plots([self.no_window, self.fig2])  # type: ignore[list-item]
+        self.fig2.canvas.manager.window.move.assert_called_once_with(30, 40)
 
 
 # %% plotting.z_from_ci

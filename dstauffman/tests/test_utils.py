@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import copy
 import os
+import sys
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from slog import capture_output
 
@@ -1166,6 +1168,53 @@ class Test_get_username(unittest.TestCase):
         with patch("dstauffman.utils.IS_WINDOWS", False), patch.dict(os.environ, {"USER": "name", "USERNAME": "name_two"}):
             username = dcs.get_username()
         self.assertEqual(username, "name")
+
+
+# %% _have_display
+class Test__have_display(unittest.TestCase):
+    r"""
+    Tests the _have_display function with the following cases:
+        Windows
+        macOS
+        Nothing specified
+        X11 or Wayland
+        Specified, but not usable
+        Without matplotlib
+    """
+
+    def _run(self, env: dict[str, str], *, windows: bool = False, system: str = "linux", valid: bool | None = True) -> bool:
+        # Note: setting the module to None causes an ImportError
+        module = None if valid is None else SimpleNamespace(display_is_valid=lambda: valid)
+        with (
+            patch("dstauffman.utils.IS_WINDOWS", windows),
+            patch("dstauffman.utils.sys.platform", system),
+            patch.dict(os.environ, env),
+            patch.dict(sys.modules, {"matplotlib": MagicMock(), "matplotlib._c_internal_utils": module}),
+        ):
+            for key in {"DISPLAY", "WAYLAND_DISPLAY"} - env.keys():
+                os.environ.pop(key, None)
+            return dcs.utils._have_display()
+
+    def test_windows(self) -> None:
+        self.assertTrue(self._run({}, windows=True, system="win32"))
+
+    def test_macos(self) -> None:
+        self.assertTrue(self._run({}, system="darwin"))
+
+    def test_nothing_specified(self) -> None:
+        self.assertFalse(self._run({}))
+        self.assertFalse(self._run({"DISPLAY": "", "WAYLAND_DISPLAY": ""}))
+
+    def test_specified(self) -> None:
+        self.assertTrue(self._run({"DISPLAY": ":0"}))
+        self.assertTrue(self._run({"WAYLAND_DISPLAY": "wayland-0"}))
+
+    def test_not_usable(self) -> None:
+        self.assertFalse(self._run({"DISPLAY": ":77"}, valid=False))
+
+    def test_no_matplotlib(self) -> None:
+        self.assertTrue(self._run({"DISPLAY": ":0"}, valid=None))
+        self.assertFalse(self._run({}, valid=None))
 
 
 # %% is_datetime

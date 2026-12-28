@@ -10,8 +10,11 @@ Notes
 # %% Imports
 from __future__ import annotations
 
+import os
+import sys
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from slog import capture_output, ReturnCodes
 
@@ -61,13 +64,72 @@ class Test_run_unittests(unittest.TestCase):
 
 
 # %% run_pytests
+@unittest.skipIf(not dcs.HAVE_PYTEST, "Skipping due to missing pytest dependency.")
 class Test_run_pytests(unittest.TestCase):
     r"""
     Tests the run_pytests function with the following cases:
-        TBD
+        With a display
+        Without a display
+        Without a display, but platform already specified
+        Application already exists
+        With Failures
+        Without Qt
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.folder = dcs.get_tests_dir()
+        self.platform: str | None = None
+        self.qapp = MagicMock()
+        self.qapp.instance.return_value = None
+        self.qapp.side_effect = self._save_platform
+
+    def _save_platform(self, *args: object) -> MagicMock:
+        # Qt only uses the platform when the application is created, so it must be set by then
+        self.platform = os.environ.get("QT_QPA_PLATFORM")
+        return MagicMock()
+
+    def _run(self, *, display: bool, platform: str | None = None, exit_code: int = 0, have_qt: bool = True) -> int:
+        # Note: setting the module to None causes an ImportError
+        widgets = SimpleNamespace(QApplication=self.qapp) if have_qt else None
+        with (
+            patch.dict(os.environ),
+            patch.dict(sys.modules, {"qtpy": MagicMock(), "qtpy.QtWidgets": widgets}),
+            patch("dstauffman.repos._have_display", return_value=display),
+            patch("pytest.main", return_value=exit_code) as mock_main,
+        ):
+            os.environ.pop("QT_QPA_PLATFORM", None)
+            if platform is not None:
+                os.environ["QT_QPA_PLATFORM"] = platform
+            return_code = dcs.run_pytests(self.folder)
+        mock_main.assert_called_once_with([str(self.folder), "-rfEsP"])
+        return return_code
+
+    def test_display(self) -> None:
+        self.assertEqual(self._run(display=True), ReturnCodes.clean)
+        self.qapp.assert_called_once()
+        self.assertIsNone(self.platform)
+
+    def test_no_display(self) -> None:
+        self.assertEqual(self._run(display=False), ReturnCodes.clean)
+        self.qapp.assert_called_once()
+        self.assertEqual(self.platform, "offscreen")
+
+    def test_no_display_with_platform(self) -> None:
+        self._run(display=False, platform="minimal")
+        self.assertEqual(self.platform, "minimal")
+
+    def test_existing_application(self) -> None:
+        self.qapp.instance.return_value = MagicMock()
+        self._run(display=False)
+        self.qapp.assert_not_called()
+        self.qapp.instance.return_value.closeAllWindows.assert_called_once_with()
+
+    def test_failures(self) -> None:
+        self.assertEqual(self._run(display=True, exit_code=1), ReturnCodes.test_failures)
+
+    def test_no_qt(self) -> None:
+        self.assertEqual(self._run(display=False, have_qt=False), ReturnCodes.clean)
+        self.qapp.assert_not_called()
 
 
 # %% run_coverage

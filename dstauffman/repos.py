@@ -11,6 +11,7 @@ Notes
 from __future__ import annotations
 
 import doctest
+import os
 from pathlib import Path
 import sys
 from typing import Any, TYPE_CHECKING
@@ -20,6 +21,7 @@ from slog import ReturnCodes
 
 from dstauffman.constants import HAVE_COVERAGE, HAVE_PYTEST
 from dstauffman.paths import get_root_dir, get_tests_dir
+from dstauffman.utils import _have_display
 
 __lazy_modules__ = ["coverage", "pytest", "qtpy"]
 if HAVE_COVERAGE:
@@ -166,7 +168,12 @@ def run_pytests(folder: Path, *args: str, **kwargs: Any) -> int:
     except ImportError:
         qapp = None
     else:
-        qapp = QApplication(sys.argv) if QApplication.instance() is None else QApplication.instance()
+        qapp = QApplication.instance()
+        if qapp is None:
+            # Qt kills the whole process if it can't open a display, so draw to memory instead when there isn't one
+            if not _have_display():
+                os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+            qapp = QApplication(sys.argv)
     # run tests using pytest
     exit_code = pytest.main([str(folder), "-rfEsP", *list(*args)], **kwargs)
     # close the qapp

@@ -21,7 +21,6 @@ import importlib.util
 import io
 from itertools import repeat
 import operator
-import os
 from pathlib import Path
 import platform
 import re
@@ -57,13 +56,13 @@ from dstauffman import (
     HAVE_PANDAS,
     HAVE_SCIPY,
     is_datetime,
-    IS_WINDOWS,
     NP_DATETIME_FORM,
     NP_ONE_DAY,
     NP_ONE_SECOND,
     ONE_DAY,
     zero_order_hold,
 )
+from dstauffman.utils import _have_display
 
 if HAVE_MPL:
     import matplotlib as mpl
@@ -213,7 +212,7 @@ if HAVE_MPL:
 
 # Whether a display exists to draw on or not
 # TODO: make this public?
-_HAVE_DISPLAY = IS_WINDOWS or bool(os.environ.get("DISPLAY", None))
+_HAVE_DISPLAY = _have_display()
 
 _QUALITATIVE_COLORMAPS: frozenset[str] = frozenset(
     {"Pastel1", "Pastel2", "Paired", "Accent", "Dark2", "Set1", "Set2", "Set3", "tab10", "tab20", "tab20b", "tab20c"}
@@ -277,34 +276,34 @@ class MyCustomToolbar:
 
     def __init__(self, fig: Figure) -> None:
         r"""Initialize the custom toolbar."""
-        # check to see if a display exists and if not, then return without creating buttons
-        if not _HAVE_DISPLAY:
-            return
-        # check to see if a QApplication exists, and if not, make one
-        self.qapp = QApplication(sys.argv) if QApplication.instance() is None else QApplication.instance()
         # Store the figure number for use later (Note this works better than relying on plt.gcf()
         # to determine which figure actually triggered the button events.)
         self.fig_number = fig.number
-        # Check if you have a canvas to draw on, and if not, return without creating buttons
-        if fig.canvas.toolbar is None or is_notebook():
+        # Check if the figure has a Qt toolbar to add to, and if not (no display, notebooks or other GUI
+        # backends), return without creating buttons
+        toolbar: Any = fig.canvas.toolbar
+        if not _HAVE_QT or not hasattr(toolbar, "addWidget") or is_notebook():
             return
+        # Note: the QApplication must already exist if there is a Qt toolbar.  Never create one here, as Qt
+        # kills the whole process if it can't open a display
+        self.qapp = QApplication.instance()
         # create buttons - Prev Plot
         icon = QIcon(str(get_images_dir() / "prev_plot.png"))
         self.btn_prev_plot = _HoverButton(icon, "")
         self.btn_prev_plot.setToolTip("Show the previous plot")
-        fig.canvas.toolbar.addWidget(self.btn_prev_plot)  # type: ignore[attr-defined]
+        toolbar.addWidget(self.btn_prev_plot)
         self.btn_prev_plot.clicked.connect(self.prev_plot)
         # create buttons - Next Plot
         icon = QIcon(str(get_images_dir() / "next_plot.png"))
         self.btn_next_plot = _HoverButton(icon, "")
         self.btn_next_plot.setToolTip("Show the next plot")
-        fig.canvas.toolbar.addWidget(self.btn_next_plot)  # type: ignore[attr-defined]
+        toolbar.addWidget(self.btn_next_plot)
         self.btn_next_plot.clicked.connect(self.next_plot)
         # create buttons - Close all
         icon = QIcon(str(get_images_dir() / "close_all.png"))
         self.btn_close_all = _HoverButton(icon, "")
         self.btn_close_all.setToolTip("Close all the open plots")
-        fig.canvas.toolbar.addWidget(self.btn_close_all)  # type: ignore[attr-defined]
+        toolbar.addWidget(self.btn_close_all)
         self.btn_close_all.clicked.connect(self._close_all)
 
     def _close_all(self, *args: Any) -> None:  # pylint: disable=unused-argument  # noqa: ARG002
@@ -2032,6 +2031,7 @@ def align_plots(fig: _FigOrListFig, pos: tuple[int, int] | None = None) -> None:
     Notes
     -----
     #.  Written by David C. Stauffer in June 2020.
+    #.  Figures without a Qt window, such as when there is no display, are left alone.
 
     Examples
     --------
@@ -2058,11 +2058,15 @@ def align_plots(fig: _FigOrListFig, pos: tuple[int, int] | None = None) -> None:
         # get the manager
         manager = this_fig.canvas.manager
         assert manager is not None
+        # skip any figures that don't have a Qt window to move
+        window: Any = getattr(manager, "window", None)
+        if not hasattr(window, "move") or not hasattr(window, "geometry"):
+            continue
         # use position from first plot if you don't already have it
         if x_pos is None or y_pos is None:
-            x_pos, y_pos, _, _ = manager.window.geometry().getRect()  # type: ignore[attr-defined]
+            x_pos, y_pos, _, _ = window.geometry().getRect()
         # move the plot
-        manager.window.move(x_pos, y_pos)  # type: ignore[attr-defined]
+        window.move(x_pos, y_pos)
 
 
 # %% Functions - z_from_ci

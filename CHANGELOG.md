@@ -13,6 +13,9 @@
 * Fixed `load_matlab` to load empty arrays as empty, instead of as their size.
 * Fixed `read_bit_stream` to reset to the correct location when it reaches the end of the file.
 * Corrected the `milliarcsecond` and `microarcsecond` factors in `get_factors` and `get_unit_conversion`, which were too large by 1e6 and 1e12, with inverses that were too small by the same amounts.
+* Fixed `run_pytests` (and thus `dcs tests`) and the custom plot toolbar from crashing python when there is no usable display.
+* Fixed `figmenu` and `align_plots` to leave figures alone that don't use Qt windows, instead of raising errors.
+* Displays on macOS and Wayland are now recognized.
 
 ## August 2025 (by David C. Stauffer)
 
