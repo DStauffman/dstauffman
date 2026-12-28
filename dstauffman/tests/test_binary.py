@@ -8,6 +8,10 @@ Notes
 """
 
 # %% Imports
+import contextlib
+import io
+import struct
+from typing import Any
 import unittest
 
 import dstauffman as dcs
@@ -143,10 +147,69 @@ class Test_split_bits(unittest.TestCase):
 class Test_read_bit_stream(unittest.TestCase):
     r"""
     Tests the read_bit_stream function with the following cases:
-        TBD
+        Nominal
+        Endianness (little, native, and bad)
+        End of file
+        Partial packet
+        Reset (with all the lines, past the end of the file, and with a partial packet)
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.header = b"\xff" * 8
+        self.data = struct.pack(">IId", 3, 2**32 - 3, 1.5)
+
+    def _read(self, file: io.BytesIO, **kwargs: Any) -> list[str]:
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            dcs.read_bit_stream(file, **kwargs)
+        return output.getvalue().splitlines()
+
+    def test_nominal(self) -> None:
+        file = io.BytesIO(self.data)
+        lines = self._read(file, num_lines=2, endian="big")
+        self.assertEqual(len(lines), 10)
+        self.assertEqual(lines[0], "0" * 30 + "11 " + "1" * 30 + "01")
+        self.assertEqual(lines[1], "uint32 = [3, 4294967293]")
+        self.assertEqual(lines[2], "int32  = [3, -3]")
+        self.assertEqual(lines[9], "double = 1.5")
+        self.assertEqual(file.tell(), 16)
+
+    def test_little_endian(self) -> None:
+        lines = self._read(io.BytesIO(struct.pack("<Ii", 3, -3)), num_lines=1, endian="little")
+        self.assertEqual(lines[1], "uint32 = [3, 4294967293]")
+        self.assertEqual(lines[2], "int32  = [3, -3]")
+
+    def test_native_endian(self) -> None:
+        lines = self._read(io.BytesIO(struct.pack("=d", 1.5)), num_lines=1, endian="native")
+        self.assertEqual(lines[4], "double = 1.5")
+
+    def test_bad_endian(self) -> None:
+        with self.assertRaisesRegex(ValueError, 'Unexpected value for endian of "small".'):
+            dcs.read_bit_stream(io.BytesIO(self.data), num_lines=1, endian="small")
+
+    def test_end_of_file(self) -> None:
+        file = io.BytesIO(self.data)
+        lines = self._read(file, num_lines=5)
+        self.assertEqual(len(lines), 11)
+        self.assertEqual(lines[-1], "The end of the file was reached.")
+        self.assertEqual(file.tell(), 16)
+
+    def test_partial(self) -> None:
+        lines = self._read(io.BytesIO(self.data[:12]), num_lines=5)
+        self.assertEqual(len(lines), 6)
+        self.assertEqual(lines[-1], "A final partial packet of 4 bytes was found.")
+
+    def test_reset(self) -> None:
+        # start partway through the file, and check that it always goes back to there
+        for label, data, num_lines in [
+            ("all lines", self.data, 2),
+            ("past the end", self.data, 10),
+            ("partial packet", self.data[:12], 10),
+        ]:
+            with self.subTest(label):
+                file = io.BytesIO(self.header + data)
+                file.seek(8)
+                self._read(file, num_lines=num_lines, reset=True)
+                self.assertEqual(file.tell(), 8)
 
 
 # %% Unit test execution

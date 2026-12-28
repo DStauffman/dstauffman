@@ -43,6 +43,39 @@ if TYPE_CHECKING:
 _EPS: Final = float(np.finfo(float).eps) if HAVE_NUMPY else 2.220446049250313e-16
 
 
+# %% _read_matlab_dataset
+def _read_matlab_dataset(dataset: h5py.Dataset) -> NDArray[Any]:
+    r"""
+    Read an array from a MATLAB v7.3 *.mat file, with the same shape that it has in MATLAB.
+
+    Parameters
+    ----------
+    dataset : class h5py.Dataset
+        Dataset to read
+
+    Returns
+    -------
+    ndarray
+        Values of the array
+
+    Notes
+    -----
+    #.  Written by David C. Stauffer in December 2026.
+    #.  HDF5 files from MATLAB don't contain any data for empty arrays.  They store the shape of the array in place
+        of the data, and mark it with the `MATLAB_empty` attribute.
+
+    """
+    values = dataset[()]
+    if dataset.attrs.get("MATLAB_empty", 0):
+        dtypes = {"double": np.float64, "single": np.float32, "char": np.uint16, "logical": np.uint8, "cell": np.object_}
+        class_name = dataset.attrs.get("MATLAB_class", b"").decode()
+        # Note: the integer classes, like "int32", have the same names in numpy
+        dtype = dtypes.get(class_name, class_name if class_name.startswith(("int", "uint")) else values.dtype)
+        return np.empty(tuple(int(x) for x in values.flat), dtype=dtype)
+    # Note: data is transposed due to how Matlab stores columnwise
+    return values.T  # type: ignore[no-any-return]
+
+
 # %% _read_matlab_names
 def _read_matlab_names(file: h5py.File) -> list[str]:
     r"""
@@ -111,12 +144,11 @@ def _decode_matlab_enum(grp: h5py.Group, class_name: str, members: Iterable[Any]
             raise TypeError(f'The decoder ring for "{class_name}" must contain enumeration members, not {member!r}.')
         lookup[member.name] = member
     all_names = _read_matlab_names(grp.file)
-    names = [all_names[i - 1] for i in grp["ValueNames"][()].flat]
+    names = [all_names[i - 1] for i in _read_matlab_dataset(grp["ValueNames"]).flat]
     missing = [name for name in names if name not in lookup]
     if missing:
         raise ValueError(f'The decoder ring for "{class_name}" is missing these MATLAB names: {missing}.')
-    # Note: data is transposed due to how Matlab stores columnwise
-    ix = grp["ValueIndices"][()].T
+    ix = _read_matlab_dataset(grp["ValueIndices"])
     return np.array([lookup[names[i]] for i in ix.flat]).reshape(ix.shape)
 
 
@@ -179,18 +211,17 @@ def load_matlab(
             grp = file[key]
             # check if this is a dataset, meaning its just an array and not a structure
             if isinstance(grp, h5py.Dataset):
-                # Note: data is transposed due to how Matlab stores columnwise
-                values = grp[()].T
-                # check for cell array references
-                if isinstance(values.flat[0], h5py.Reference):
+                values = _read_matlab_dataset(grp)
+                # check for cell array references (or an empty cell array)
+                if values.dtype == np.object_ and all(isinstance(x, h5py.Reference) for x in values.flat):
                     # TODO: for now, always collapse to 1D cell array as a list
                     temp = [file[item] for item in values.flat]
-                    temp2 = []
+                    temp2: list[Any] = []
                     for x in temp:
                         if isinstance(x, h5py.Group):
                             temp2.append(load_matlab(x, varlist=None, squeeze=squeeze, enums=enums))
                         else:
-                            data = x[()].T
+                            data = _read_matlab_dataset(x)
                             temp2.append(np.squeeze(data) if squeeze else data)
                     out[key] = temp2
                 else:

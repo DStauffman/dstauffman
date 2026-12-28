@@ -11,7 +11,6 @@ Notes
 from __future__ import annotations
 
 import doctest
-import os
 import struct
 from typing import BinaryIO, TYPE_CHECKING
 import unittest
@@ -193,7 +192,7 @@ def read_bit_stream(file: BinaryIO, num_lines: int = 10, reset: bool = False, en
         Number of lines (64 bits at a time) to read
     reset : bool, default is False
         Whether to reset back to where you started
-    endian : str, optional, default is "big", from {"native", "big", "small"}
+    endian : str, optional, default is "big", from {"native", "big", "little"}
         Endianness to use when reading the file
 
     Examples
@@ -254,6 +253,7 @@ def read_bit_stream(file: BinaryIO, num_lines: int = 10, reset: bool = False, en
         c = ">"
     else:
         raise ValueError(f'Unexpected value for endian of "{endian}".')
+    start = file.tell() if reset else 0
     for _ in range(num_lines):
         # read the next chunk of bytes
         byte_str = file.read(8)
@@ -265,8 +265,6 @@ def read_bit_stream(file: BinaryIO, num_lines: int = 10, reset: bool = False, en
         if bytes_read < 8:
             # partial packet
             print(f"A final partial packet of {bytes_read} bytes was found.")
-            if reset:
-                file.seek(-bytes_read, os.SEEK_CUR)
             break
         # read as uint32
         uin1, uin2 = struct.unpack(c + "II", byte_str)
@@ -288,7 +286,7 @@ def read_bit_stream(file: BinaryIO, num_lines: int = 10, reset: bool = False, en
         print("double = ", end="")
         print(dble)
     if reset:
-        file.seek(-8 * num_lines, os.SEEK_CUR)
+        file.seek(start)
 
 
 # %% Unit test

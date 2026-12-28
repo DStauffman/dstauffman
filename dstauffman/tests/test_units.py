@@ -131,14 +131,14 @@ class Test_get_factors(unittest.TestCase):
 
     def test_english_units(self) -> None:
         names = ["arcminute", "arcsecond", "milliarcsecond", "microarcsecond", "arcsecond^2"]
-        mults = [dcs.DEG2RAD / 60, dcs.DEG2RAD / 3600, dcs.DEG2RAD / 3.6, 1e3 * dcs.DEG2RAD / 3.6, dcs.DEG2RAD**2 / 3600**2]
+        mults = [dcs.DEG2RAD / 60, dcs.DEG2RAD / 3600, dcs.DEG2RAD / 3.6e6, dcs.DEG2RAD / 3.6e9, dcs.DEG2RAD**2 / 3600**2]
         labels = ["amin", "asec", "mas", "µas", "asec^2"]
         for fact, exp_mult, exp_label in zip(names, mults, labels):
             mult, label = dcs.get_factors(fact)
-            self.assertAlmostEqual(mult, exp_mult, 14, f"Bad multiplication factor for {fact}")
+            self.assertLess(abs(mult - exp_mult), 1e-14 * exp_mult, f"Bad multiplication factor for {fact}")
             self.assertEqual(label, exp_label, f"Bad label for {fact}")
             mult, label = dcs.get_factors(fact, inverse=True)
-            self.assertAlmostEqual(mult, 1 / exp_mult, 12, f"Bad inverse multiplication factor for {fact}")
+            self.assertLess(abs(mult - 1 / exp_mult), 1e-14 * mult, f"Bad inverse multiplication factor for {fact}")
             self.assertEqual(label, exp_label, f"Bad inverse label for {fact}")
 
     def test_percentage(self) -> None:

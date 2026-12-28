@@ -733,8 +733,8 @@ def advance_true_anomaly(a: _FN, e: _FN, vo: _FN, mu: _FN, time: _FN) -> _FN:
     elif np.all(e > 1.0):  # hyperbolic
         Fi = anomaly_true_2_hyperbolic(vo, e)
         Mi = anomaly_hyperbolic_2_mean(Fi, e)
-        # find new mean anomaly based on delta time
-        M = np.mod(np.sqrt(mu / (-a) ** 3) * time + Mi, TAU)
+        # find new mean anomaly based on delta time (Note: hyperbolic orbits are not periodic, so don't mod this by 2*pi)
+        M = np.sqrt(mu / (-a) ** 3) * time + Mi
         # solve transcendental function for F
         F = anomaly_mean_2_hyperbolic(M, e)
         # calculate the new true anomaly from the eccentric anomaly

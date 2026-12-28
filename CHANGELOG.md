@@ -8,6 +8,11 @@
 * Wrapped the right ascension from `get_sun_radec_approx` to be from 0 to 2*pi, and protected `beta_from_oe` from round-off.
 * Fixed `load_matlab` to decode MATLAB enumerations by name. It previously could return the wrong values without any error. The `enums` input must now contain python enumerations or lists of their members.
 * Fixed the "sofair" algorithm in `ecf2geod` to be accurate at and near the poles, where it could return NaNs.
+* Fixed `advance_true_anomaly` and `advance_elements` for hyperbolic orbits that are before or long past periapsis, and exposed `anomaly_mean_2_hyperbolic`, which no longer needs scipy.
+* Fixed `bf_smoother` to also smooth the first point. The returned information vector and matrix are now for the first point instead of the second one.
+* Fixed `load_matlab` to load empty arrays as empty, instead of as their size.
+* Fixed `read_bit_stream` to reset to the correct location when it reaches the end of the file.
+* Corrected the `milliarcsecond` and `microarcsecond` factors in `get_factors` and `get_unit_conversion`, which were too large by 1e6 and 1e12, with inverses that were too small by the same amounts.
 
 ## August 2025 (by David C. Stauffer)
 

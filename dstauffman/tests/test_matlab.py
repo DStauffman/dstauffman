@@ -35,6 +35,43 @@ class _Gender(IntEnumPlus):
     # fmt: on
 
 
+# %% _read_matlab_dataset
+@unittest.skipIf(not dcs.HAVE_H5PY or not dcs.HAVE_NUMPY, "Skipping due to missing h5py/numpy dependency.")
+class Test__read_matlab_dataset(unittest.TestCase):
+    r"""
+    Tests the _read_matlab_dataset function with the following cases:
+        Nominal
+        Empty arrays of different types and shapes
+    """
+
+    def test_nominal(self) -> None:
+        with h5py.File("temp.mat", "w", driver="core", backing_store=False) as file:
+            file["x"] = np.array([[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]])
+            out = dcs.matlab._read_matlab_dataset(file["x"])
+        np.testing.assert_array_equal(out, np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]))
+
+    def test_empty(self) -> None:
+        cases = [
+            ("double", (0, 0), np.float64),
+            ("single", (0, 3), np.float32),
+            ("char", (0, 0), np.uint16),
+            ("logical", (4, 0, 2), np.uint8),
+            ("int32", (1, 0), np.int32),
+            ("uint8", (0, 1), np.uint8),
+            ("cell", (0, 0), np.object_),
+            ("Other", (0, 0), np.uint64),
+        ]
+        with h5py.File("temp.mat", "w", driver="core", backing_store=False) as file:
+            for class_name, shape, dtype in cases:
+                with self.subTest(class_name=class_name):
+                    file[class_name] = np.array(shape, dtype=np.uint64)
+                    file[class_name].attrs["MATLAB_class"] = np.bytes_(class_name)
+                    file[class_name].attrs["MATLAB_empty"] = np.uint8(1)
+                    out = dcs.matlab._read_matlab_dataset(file[class_name])
+                    self.assertEqual(out.shape, shape)
+                    self.assertEqual(out.dtype, dtype)
+
+
 # %% _read_matlab_names
 @unittest.skipIf(not dcs.HAVE_H5PY or not dcs.HAVE_NUMPY, "Skipping due to missing h5py/numpy dependency.")
 class Test__read_matlab_names(unittest.TestCase):
@@ -82,6 +119,7 @@ class Test_load_matlab(unittest.TestCase):
         Variable list
         Enums (as members, as a class, in a different order, unsqueezed, and with bad decoder rings)
         Cell arrays
+        Empty arrays
         Nested
     """
 
@@ -159,8 +197,20 @@ class Test_load_matlab(unittest.TestCase):
         np.testing.assert_array_equal(out["cdat"][2], self.mat_nums)
         self.assertEqual("".join(chr(x) for x in out["cdat"][3]), "text")
         self.assertEqual("".join(chr(x) for x in out["cdat"][4]), "longer text")
-        self.assertEqual("".join(chr(x) for x in out["cdat"][5]), "\x00\x00")  # TODO: expect '' instead of [0, 0]
-        np.testing.assert_array_equal(out["cdat"][6], np.zeros(2))  # TODO: expect [] instead of [0, 0]
+        self.assertEqual("".join(chr(x) for x in out["cdat"][5]), "")
+        self.assertEqual(out["cdat"][5].shape, (0, 0))
+        self.assertEqual(out["cdat"][6].shape, (0, 0))
+        self.assertEqual(out["cdat"][6].dtype, float)
+
+    def test_empty(self) -> None:
+        with h5py.File("temp.mat", "w", driver="core", backing_store=False) as file:
+            for key, class_name in {"x": "double", "c": "cell"}.items():
+                file[key] = np.zeros(2, dtype=np.uint64)
+                file[key].attrs["MATLAB_class"] = np.bytes_(class_name)
+                file[key].attrs["MATLAB_empty"] = np.uint8(1)
+            out = dcs.load_matlab(file["/"])
+        self.assertEqual(out["x"].shape, (0, 0))
+        self.assertEqual(out["c"], [])
 
     def test_nested(self) -> None:
         out = dcs.load_matlab(self.filename5, enums=self.enums)

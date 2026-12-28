@@ -357,35 +357,53 @@ def anomaly_mean_2_hyperbolic(M: _N, e: _F) -> _N: ...
 @overload
 def anomaly_mean_2_hyperbolic(M: _N, e: _N) -> _N: ...
 def anomaly_mean_2_hyperbolic(M: _FN, e: _FN) -> np.floating | _N:
-    r"""Finds the hyperbolic anomaly from the true anomaly."""
+    r"""
+    Finds the hyperbolic anomaly from the mean anomaly.
 
-    def _anomalies(F: _FN, M: _FN, e: _FN) -> _FN:
-        return M + F - e * np.sinh(F)
+    Parameters
+    ----------
+    M : float or (N, ) ndarray
+        Mean anomaly [rad]
+    e : float or (N, ) ndarray
+        Eccentricity
 
+    Returns
+    -------
+    F : float or (N, ) ndarray
+        Hyperbolic anomaly [rad]
+
+    Notes
+    -----
+    #.  Updated by David C. Stauffer in December 2026 to allow any mean anomaly.  Hyperbolic orbits are not periodic, so
+        both anomalies are negative before periapsis, unbounded after it, and must never be wrapped to 0 to 2*pi.
+    #.  Solves M = e*sinh(F) - F using Newton's method.  For positive values, the function is convex, so starting
+        from an upper bound always converges.  Negative values use the symmetry of the function.
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import anomaly_mean_2_hyperbolic
+    >>> M = 0.51760828
+    >>> e = 1.5
+    >>> F = anomaly_mean_2_hyperbolic(M, e)
+    >>> print(f"{F:.8f}")
+    0.78539816
+
+    """
     # check if orbit is hyperbolic
     if np.any(e < 1):
-        raise ValueError("The hyperbolic anomaly is not defined when e <= 1")
-    if not HAVE_SCIPY:
-        raise RuntimeError("You must have scipy available to run this.")
-
-    # check if M is outside the range of 0 to 2*pi
-    if np.any((M > TAU) | (M < 0)):
-        logger.log(LogLevel.L6, "The mean anomaly was outside the range of 0 to 2*pi")
-        M = np.mod(M, TAU)
-    # get vector lengths
-    l1 = np.size(M)
-    l2 = np.size(e)
-    if l1 == 1 and l2 == 1:
-        F = root(lambda F: _anomalies(F, M, e), PI).x[0]  # type: ignore[misc]
-    else:
-        F = np.fromiter(
-            (root(lambda F: _anomalies(F, MM, ee), PI).x[0] for MM, ee in np.broadcast(M, e)),  # type: ignore[misc]  # pylint: disable=cell-var-from-loop  # noqa: B023
-            float,
-            count=max(l1, l2)
-        )  # fmt: skip
-    # mod with 2*pi in case a different solution was found
-    F = np.mod(F, TAU)
-    return F  # type: ignore[no-any-return]
+        raise ValueError("The hyperbolic anomaly is not defined when e < 1")
+    M_abs = np.abs(M)
+    # upper bound on F, based on e*sinh(F) - F >= e*F**3/6, and then on F = arcsinh((M + F) / e)
+    F = np.cbrt(6.0 * M_abs / e)
+    F = np.minimum(F, np.arcsinh((M_abs + F) / e))
+    for _ in range(50):
+        slope = e * np.cosh(F) - 1.0
+        # Note: the slope is only zero when e = 1 and F = 0, which is already the solution
+        delta = (e * np.sinh(F) - F - M_abs) / np.where(slope > 0.0, slope, 1.0)
+        F = F - delta
+        if np.all(np.abs(delta) <= 1e-15 * np.maximum(F, 1.0)):
+            break
+    return np.copysign(F, M)  # type: ignore[no-any-return]
 
 
 # %% Functions - anomaly_mean_2_true

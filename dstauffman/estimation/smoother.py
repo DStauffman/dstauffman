@@ -123,6 +123,11 @@ def bf_smoother(kf_record: KfRecord, lambda_bar: _N | None = None, LAMBDA_bar: _
         forward pass of a Kalman filter. Output is the smoothed state.
     #.  BF smoother requires input of the Kalman gain K used on the forward pass as well as the
         forward pass state and innovation covariances.
+    #.  The state covariance P is the one after the measurement update, and x_delta is to be added to the state from
+        after the measurement update.
+    #.  The state transition matrix at each point is the one that propagates the state from the previous point.
+    #.  To smooth a long record in pieces, have them share a common point, and use the information vector and matrix
+        returned from the later piece as the final boundary conditions for the earlier one.
 
     References
     ----------
@@ -205,7 +210,7 @@ def bf_smoother(kf_record: KfRecord, lambda_bar: _N | None = None, LAMBDA_bar: _
     lambda_hat, LAMBDA_hat = _update_information(H, Pz, z, K, lambda_bar, LAMBDA_bar)
 
     # % Backwards time loop
-    for i in range(n_time - 2, 0, -1):
+    for i in range(n_time - 2, -1, -1):
         stm = kf_record.stm[:, :, i + 1]  # TODO: why is this i+1? # TODO: allow unpacking function here?
         # Create local copies of current filter data matrices
         # fmt: off

@@ -8,7 +8,10 @@ Notes
 """
 
 # %% Imports
+from __future__ import annotations
+
 import copy
+from typing import TYPE_CHECKING
 import unittest
 
 from slog import read_text_file
@@ -18,6 +21,10 @@ import dstauffman.aerospace as space
 
 if HAVE_NUMPY:
     import numpy as np
+if HAVE_SCIPY:
+    from scipy.integrate import solve_ivp
+if TYPE_CHECKING:
+    from numpy.typing import NDArray
 
 
 # %% aerospace.OrbitType
@@ -620,6 +627,29 @@ class Test_aerospace_advance_true_anomaly(unittest.TestCase):
         nu = space.advance_true_anomaly(a, e, vo, mu, time)
         exp = np.array([1.5626931229791183, 1.8419748500022306])  # TODO: get independent value for this
         np.testing.assert_array_almost_equal(nu, exp, decimal=12)
+
+    @unittest.skipIf(not HAVE_SCIPY, "Skipping due to missing scipy dependency.")
+    def test_hyperbolic_integrated(self) -> None:
+        # compare to numerically integrating the two-body motion, both before and long after periapsis
+        a = -1e7
+        mu = 3.986e14
+        time = np.array([60.0, 600.0, 3600.0, 12000.0, 86400.0])
+
+        def _two_body(_: float, y: NDArray[np.floating]) -> NDArray[np.floating]:
+            return np.hstack([y[2:], -mu * y[:2] / np.hypot(y[0], y[1]) ** 3])
+
+        for e in (1.2, 1.5, 3.0):
+            for vo in (-1.0, 0.0, 0.5):
+                with self.subTest(e=e, vo=vo):
+                    p = a * (1.0 - e**2)
+                    r = p / (1.0 + e * np.cos(vo))
+                    v = np.sqrt(mu / p)
+                    start = [r * np.cos(vo), r * np.sin(vo), -v * np.sin(vo), v * (e + np.cos(vo))]
+                    out = solve_ivp(_two_body, (0.0, time[-1]), start, t_eval=time, rtol=1e-11, atol=1e-6)
+                    exp = np.arctan2(out.y[1], out.y[0])
+                    nu = space.advance_true_anomaly(a, e, vo, mu, time)
+                    err = np.mod(nu - exp + np.pi, 2.0 * np.pi) - np.pi
+                    np.testing.assert_allclose(err, 0.0, rtol=0.0, atol=1e-8)
 
 
 # %% aerospace.advance_elements

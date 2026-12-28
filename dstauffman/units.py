@@ -73,8 +73,8 @@ _PREFIXES: dict[str, tuple[float, float, str]] = {
     "arcminute": (1.0 / ONE_MINUTE * DEG2RAD, ONE_MINUTE / DEG2RAD, "amin"),
     "arcsecond": (ARCSEC2RAD, RAD2ARCSEC, "asec"),
     "arcsecond^2": (ARCSEC2RAD**2, RAD2ARCSEC**2, "asec^2"),
-    "milliarcsecond": (1e3 * ARCSEC2RAD, 1e-3 * RAD2ARCSEC, "mas"),
-    "microarcsecond": (1e6 * ARCSEC2RAD, 1e-6 * RAD2ARCSEC, MICRO_SIGN + "as"),
+    "milliarcsecond": (1e-3 * ARCSEC2RAD, 1e3 * RAD2ARCSEC, "mas"),
+    "microarcsecond": (1e-6 * ARCSEC2RAD, 1e6 * RAD2ARCSEC, MICRO_SIGN + "as"),
 }
 
 

@@ -283,6 +283,59 @@ class Test_aerospace_anomaly_mean_2_eccentric(unittest.TestCase):
             space.anomaly_mean_2_eccentric(self.M2, self.e2)
 
 
+# %% aerospace.anomaly_mean_2_hyperbolic
+@unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
+class Test_aerospace_anomaly_mean_2_hyperbolic(unittest.TestCase):
+    r"""
+    Tests the aerospace.anomaly_mean_2_hyperbolic function with the following cases:
+        Nominal
+        Round trip (before periapsis, and with large values)
+        Nearly parabolic
+        Vectorized
+        Periapsis
+        Invalid eccentricity
+    """
+
+    def test_nominal(self) -> None:
+        F = space.anomaly_mean_2_hyperbolic(1.5 * np.sinh(0.75) - 0.75, 1.5)
+        self.assertEqual(np.ndim(F), 0)
+        self.assertAlmostEqual(F, 0.75, 14)
+
+    def test_round_trip(self) -> None:
+        F = np.hstack([-np.logspace(2, -3, 100), 0.0, np.logspace(-3, 2, 100)])
+        for e in (1.01, 1.5, 3.0, 50.0):
+            with self.subTest(e=e):
+                M = e * np.sinh(F) - F
+                np.testing.assert_allclose(space.anomaly_mean_2_hyperbolic(M, e), F, rtol=1e-10, atol=1e-13)
+
+    def test_nearly_parabolic(self) -> None:
+        # F is poorly defined by M here, so check that the equation is satisfied instead
+        M = np.array([-1e3, -1.0, -1e-6, 0.0, 1e-6, 1.0, 1e3])
+        for e in (1.0, 1.0 + 1e-9):
+            with self.subTest(e=e):
+                F = space.anomaly_mean_2_hyperbolic(M, e)
+                np.testing.assert_allclose(e * np.sinh(F) - F, M, rtol=1e-12, atol=1e-15)
+
+    def test_vectorized(self) -> None:
+        exp = np.array([-0.75, 4.0])
+        e = np.array([1.5, 2.5])
+        M = e * np.sinh(exp) - exp
+        np.testing.assert_allclose(space.anomaly_mean_2_hyperbolic(M, e), exp, rtol=1e-13)
+        F = space.anomaly_mean_2_hyperbolic(M[0], e)
+        self.assertEqual(F.shape, (2,))
+        self.assertAlmostEqual(F[0], exp[0], 13)
+        F = space.anomaly_mean_2_hyperbolic(M, e[1])
+        self.assertEqual(F.shape, (2,))
+        self.assertAlmostEqual(F[1], exp[1], 13)
+
+    def test_periapsis(self) -> None:
+        self.assertEqual(space.anomaly_mean_2_hyperbolic(0.0, 1.5), 0.0)
+
+    def test_invalid_eccentricity(self) -> None:
+        with self.assertRaises(ValueError):
+            space.anomaly_mean_2_hyperbolic(0.5, 0.9)
+
+
 # %% aerospace.anomaly_mean_2_true
 class Test_aerospace_anomaly_mean_2_true(unittest.TestCase):
     r"""
@@ -304,13 +357,39 @@ class Test_aerospace_anomaly_true_2_eccentric(unittest.TestCase):
 
 
 # %% aerospace.anomaly_true_2_hyperbolic
+@unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
 class Test_aerospace_anomaly_true_2_hyperbolic(unittest.TestCase):
     r"""
     Tests the aerospace.anomaly_true_2_hyperbolic function with the following cases:
-        TBD
+        Nominal
+        Vectorized
+        Out of range
+        Invalid eccentricity
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.e = 1.5
+        self.nu = np.array([-1.5, -0.25, 0.0, 0.25, 1.5])
+        # independent equation: tan(nu/2) = sqrt((e+1)/(e-1)) * tanh(F/2)
+        self.exp = 2.0 * np.arctanh(np.sqrt((self.e - 1.0) / (self.e + 1.0)) * np.tan(self.nu / 2.0))
+
+    def test_nominal(self) -> None:
+        F = space.anomaly_true_2_hyperbolic(self.nu[-1], self.e)
+        self.assertAlmostEqual(F, self.exp[-1], 13)
+
+    def test_vectorized(self) -> None:
+        F = space.anomaly_true_2_hyperbolic(np.mod(self.nu, 2.0 * np.pi), self.e)
+        np.testing.assert_allclose(F, self.exp, rtol=0.0, atol=1e-13)
+
+    def test_out_of_range(self) -> None:
+        with patch("dstauffman.aerospace.orbit_conv.logger") as mock_logger:
+            F = space.anomaly_true_2_hyperbolic(self.nu, self.e)
+        mock_logger.log.assert_called_once_with(LogLevel.L6, "The true anomaly was outside the range of 0 to 2*pi")
+        np.testing.assert_allclose(F, self.exp, rtol=0.0, atol=1e-13)
+
+    def test_invalid_eccentricity(self) -> None:
+        with self.assertRaises(ValueError):
+            space.anomaly_true_2_hyperbolic(self.nu, 0.9)
 
 
 # %% aerospace.anomaly_true_2_mean
