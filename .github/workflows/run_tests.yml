@@ -6,7 +6,7 @@ env:
   DCS_ROOT_DIR: "${{ github.workspace }}/dstauffman_repo"
   DCS_TESTS_DIR: "${{ github.workspace }}/dstauffman_repo/dstauffman/tests"
   DCS_SHELL_DIR: "${{ github.workspace }}/dstauffman_repo/shell"
-  PYPROJECT_TOLM: "${{ github.workspace }}/dstauffman_repo/pyproject.toml"
+  PYPROJECT_TOML: "${{ github.workspace }}/dstauffman_repo/pyproject.toml"
   VENV_ROOT_DIR: "${{ github.workspace }}"
   PYTHONPATH: "${{ github.workspace }}/dstauffman_repo:${{ github.workspace }}/nubs_repo:${{ github.workspace }}/slog_repo"
   QT_QPA_PLATFORM: "offscreen"
@@ -19,40 +19,38 @@ jobs:
         python-version: ["3.14"]
     steps:
     - name: Check out repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         path: ${{ github.workspace }}/dstauffman_repo
 
     - name: Clone nubs
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         repository: DStauffman/nubs
         path: ${{ github.workspace }}/nubs_repo
 
     - name: Clone slog
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         repository: DStauffman/slog
         path: ${{ github.workspace }}/slog_repo
 
     - name: Install uv and set the python version
-      uses: astral-sh/setup-uv@v5
+      uses: astral-sh/setup-uv@v10.4.2
       id: setup_uv
       with:
         python-version: ${{ matrix.python-version }}
+        cache-dependency-glob: "**/pyproject.toml"
 
     - name: Set up Python
       run: uv python install
 
     - name: Install Dependencies for each environment
+      working-directory: ${{ env.DCS_ROOT_DIR }}
       run: |
-        uv venv core_only
-        source $VENV_ROOT_DIR/core_only/bin/activate
-        deactivate
-        uv venv everything
-        source $VENV_ROOT_DIR/everything/bin/activate
-        uv pip install dask[dataframe] datashader h5py matplotlib numba numpy pandas pyarrow PySide6 pytest-cov qtpy scipy tblib
-        deactivate
+        python3 .github/workflows/replace_nubs_slog_locations.py
+        uv venv $VENV_ROOT_DIR/core_only
+        UV_PROJECT_ENVIRONMENT=$VENV_ROOT_DIR/everything uv sync --no-install-project --extra shader --group test
 
     - name: Test core_only with unittest
       if: always()
@@ -73,37 +71,37 @@ jobs:
         python-version: ["3.14"]
     steps:
     - name: Check out repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         path: ${{ github.workspace }}/dstauffman_repo
 
     - name: Clone nubs
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         repository: DStauffman/nubs
         path: ${{ github.workspace }}/nubs_repo
 
     - name: Clone slog
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         repository: DStauffman/slog
         path: ${{ github.workspace }}/slog_repo
 
     - name: Install uv and set the python version
-      uses: astral-sh/setup-uv@v5
+      uses: astral-sh/setup-uv@v10.4.2
       id: setup_uv
       with:
         python-version: ${{ matrix.python-version }}
+        cache-dependency-glob: "**/pyproject.toml"
 
     - name: Set up Python
       run: uv python install
 
     - name: Install Dependencies for each environment
+      working-directory: ${{ env.DCS_ROOT_DIR }}
       run: |
-        uv venv static
-        source $VENV_ROOT_DIR/static/bin/activate
-        uv pip install black h5py matplotlib mypy numpy pandas pandas-stubs pyarrow pylint pylint-exit PySide6 pytest-cov qtpy ruff scipy scipy-stubs tblib ty
-        deactivate
+        python3 .github/workflows/replace_nubs_slog_locations.py
+        UV_PROJECT_ENVIRONMENT=$VENV_ROOT_DIR/static uv sync --no-install-project --extra numeric --group static --group test
 
     - name: Mypy static analysis
       working-directory: ${{ env.DCS_ROOT_DIR }}
@@ -121,7 +119,6 @@ jobs:
         source $VENV_ROOT_DIR/static/bin/activate
         python --version
         ruff --version
-        python .github/workflows/replace_nubs_slog_locations.py
         ruff check .
 
     - name: Ruff format
@@ -131,8 +128,7 @@ jobs:
         source $VENV_ROOT_DIR/static/bin/activate
         python --version
         ruff --version
-        python .github/workflows/replace_nubs_slog_locations.py
-        ruff format .
+        ruff format --check .
 
     - name: Ty static analysis
       working-directory: ${{ env.DCS_ROOT_DIR }}
@@ -141,7 +137,6 @@ jobs:
         source $VENV_ROOT_DIR/static/bin/activate
         python --version
         ty --version
-        python .github/workflows/replace_nubs_slog_locations.py
         ty check .
 
     - name: Pylint static analysis
@@ -169,45 +164,39 @@ jobs:
         python-version: ["3.14"]
     steps:
     - name: Check out repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         path: ${{ github.workspace }}/dstauffman_repo
 
     - name: Clone nubs
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         repository: DStauffman/nubs
         path: ${{ github.workspace }}/nubs_repo
 
     - name: Clone slog
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         repository: DStauffman/slog
         path: ${{ github.workspace }}/slog_repo
 
     - name: Install uv and set the python version
-      uses: astral-sh/setup-uv@v5
+      uses: astral-sh/setup-uv@v10.4.2
       id: setup_uv
       with:
         python-version: ${{ matrix.python-version }}
+        cache-dependency-glob: "**/pyproject.toml"
 
     - name: Set up Python
       run: uv python install
 
     - name: Install Dependencies for each environment
+      working-directory: ${{ env.DCS_ROOT_DIR }}
       run: |
-        uv venv core_only
-        source $VENV_ROOT_DIR/core_only/bin/activate
-        uv pip install pytest-cov
-        deactivate
-        uv venv static
-        source $VENV_ROOT_DIR/static/bin/activate
-        uv pip install black h5py matplotlib mypy numpy pandas pandas-stubs pyarrow pylint pylint-exit PySide6 pytest-cov qtpy ruff scipy scipy-stubs tblib ty
-        deactivate
-        uv venv everything
-        source $VENV_ROOT_DIR/everything/bin/activate
-        uv pip install dask[dataframe] datashader h5py matplotlib numba numpy pandas pyarrow PySide6 pytest-cov qtpy scipy tblib
-        deactivate
+        python3 .github/workflows/replace_nubs_slog_locations.py
+        UV_PROJECT_ENVIRONMENT=$VENV_ROOT_DIR/core_only uv sync --no-install-project --only-group test
+        UV_PROJECT_ENVIRONMENT=$VENV_ROOT_DIR/static uv sync --no-install-project --extra numeric --group static --group test
+        UV_PROJECT_ENVIRONMENT=$VENV_ROOT_DIR/everything uv sync --no-install-project --extra shader --group test
 
     - name: Test core_only with pytest
       working-directory: ${{ env.DCS_ROOT_DIR }}
@@ -251,12 +240,19 @@ jobs:
         source $VENV_ROOT_DIR/everything/bin/activate
         python -m dstauffman tests --library nubs --coverage --cov_file $DCS_SHELL_DIR/.coverage.nubs_full
 
+    - name: Test slog with everything
+      working-directory: ${{ github.workspace }}/slog_repo
+      if: always()
+      run: |
+        source $VENV_ROOT_DIR/everything/bin/activate
+        python -m dstauffman tests --library slog --coverage --cov_file $DCS_SHELL_DIR/.coverage.slog_full
+
     - name: Run coverage reports
       working-directory: ${{ env.DCS_ROOT_DIR }}
       if: always()
       run: |
         export COVERAGE_FILE=$DCS_SHELL_DIR/.coverage.imports
-        export COVERAGE_RCFILE=$PYPROJEC_TOLM
+        export COVERAGE_RCFILE=$PYPROJECT_TOML
         source $VENV_ROOT_DIR/core_only/bin/activate
         coverage run $DCS_TESTS_DIR/test_commands_help.py
         deactivate
@@ -273,47 +269,66 @@ jobs:
         export COVERAGE_FILE=.coverage
         coverage --version
         coverage combine --keep
-        coverage html --rcfile $PYPROJECT_TOLM
-        coverage xml --rcfile $PYPROJECT_TOLM
-        coverage json --rcfile $PYPROJECT_TOLM
+        coverage html --rcfile $PYPROJECT_TOML
+        coverage xml --rcfile $PYPROJECT_TOML
+        coverage json --rcfile $PYPROJECT_TOML
 
-  old_versions:
+    - name: Upload the coverage reports
+      uses: actions/upload-artifact@v7
+      with:
+        name: coverage-report
+        path: |
+          ${{ env.DCS_SHELL_DIR }}/coverage_html_report
+          ${{ env.DCS_SHELL_DIR }}/coverage.json
+        if-no-files-found: error
+        retention-days: 7
+
+  other_versions:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12", "3.13"]
+        python-version: ["3.12", "3.13", "3.15"]
+        include:
+        # h5py doesn't have a prebuilt Linux version for python 3.15 yet, so test without it (remove once it does)
+        - python-version: "3.15"
+          uv-args: "--no-install-package h5py"
     steps:
     - name: Check out repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         path: ${{ github.workspace }}/dstauffman_repo
 
     - name: Clone nubs
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         repository: DStauffman/nubs
         path: ${{ github.workspace }}/nubs_repo
 
     - name: Clone slog
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         repository: DStauffman/slog
         path: ${{ github.workspace }}/slog_repo
 
     - name: Install uv and set the python version
-      uses: astral-sh/setup-uv@v5
+      uses: astral-sh/setup-uv@v10.4.2
       id: setup_uv
       with:
         python-version: ${{ matrix.python-version }}
+        cache-dependency-glob: "**/pyproject.toml"
 
     - name: Set up Python
       run: uv python install
 
-    - name: Install Dependencies and run tests
+    - name: Install Dependencies
+      working-directory: ${{ env.DCS_ROOT_DIR }}
       run: |
-        uv venv old_version
-        source $VENV_ROOT_DIR/old_version/bin/activate
-        uv pip install dask[dataframe] datashader h5py matplotlib numba numpy pandas pyarrow PySide6 pytest-cov qtpy scipy tblib
+        python3 .github/workflows/replace_nubs_slog_locations.py
+        UV_PROJECT_ENVIRONMENT=$VENV_ROOT_DIR/everything uv sync --no-install-project --extra shader --group test ${{ matrix.uv-args }}
+
+    - name: Test full library
+      working-directory: ${{ env.DCS_ROOT_DIR }}
+      run: |
+        source $VENV_ROOT_DIR/everything/bin/activate
         python -m dstauffman tests
-        deactivate

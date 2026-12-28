@@ -82,7 +82,7 @@ ruff_format:
   - source .cache/static/bin/activate
   - python --version
   - ruff --version
-  - ruff format .
+  - ruff format --check .
 
 ty:
   stage: Static Analysis
@@ -195,6 +195,19 @@ nubs_full_test:
   - source .cache/everything/bin/activate
   - python -m dstauffman tests --library nubs --coverage --cov_file shell/.coverage.nubs_full
 
+slog_full_test:
+  stage: Test
+  needs: ["make_envs"]
+  artifacts:
+    paths:
+    - shell/.coverage.slog_full
+    expire_in: 4 hours
+  script:
+  - pwd
+  - ls -l
+  - source .cache/everything/bin/activate
+  - python -m dstauffman tests --library slog --coverage --cov_file shell/.coverage.slog_full
+
 import_test:
   stage: Test
   needs: ["make_envs"]
@@ -238,8 +251,8 @@ doc_test:
 
 coverage_report:
   stage: Coverage
-  needs: ["core_test", "nubs_test", "slog_test", "no_numba_test", "nubs_full_test", "unit_test", "import_test"]
-  dependencies: ["core_test", "nubs_test", "slog_test", "no_numba_test", "nubs_full_test", "unit_test", "import_test"]
+  needs: ["core_test", "nubs_test", "slog_test", "no_numba_test", "nubs_full_test", "slog_full_test", "unit_test", "import_test"]
+  dependencies: ["core_test", "nubs_test", "slog_test", "no_numba_test", "nubs_full_test", "slog_full_test", "unit_test", "import_test"]
   coverage: '/(?i)total.*? (100(?:\.0+)?\%|[1-9]?\d(?:\.\d+)?\%)$/'
   artifacts:
     paths:
@@ -264,7 +277,7 @@ coverage_report:
 
 build_code:
   stage: Deploy
-  needs: ["core_test", "nubs_test", "slog_test", "no_numba_test", "nubs_full_test", "unit_test", "import_test"]
+  needs: ["core_test", "nubs_test", "slog_test", "no_numba_test", "nubs_full_test", "slog_full_test", "unit_test", "import_test"]
   allow_failure: true
   only:
   - tags
