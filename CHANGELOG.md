@@ -19,6 +19,7 @@
 * Fixed the built package, which didn't contain a `dstauffman` package that could be imported.
 * Raised the minimum versions of the optional dependencies to ones that work with numpy v2, and added keras to the `aiml` option.
 * Set the `JAX_LOGGING_LEVEL` environment variable to "INFO" when not already specified, as jax couldn't be imported after `slog`.
+* Fixed `run_bpe` to set `num_iters` in the results, which was always zero.
 
 ## August 2025 (by David C. Stauffer)
 

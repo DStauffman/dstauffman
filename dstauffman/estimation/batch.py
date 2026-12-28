@@ -620,7 +620,16 @@ def _parfor_function_wrapper(opti_opts: OptiOpts, msg: str, model_args: dict[str
     Examples
     --------
     >>> from dstauffman.estimation.batch import _parfor_function_wrapper, OptiOpts
-    >>> pass  # TODO: write this
+    >>> import numpy as np
+    >>> opti_opts = OptiOpts()
+    >>> opti_opts.model_func = lambda x: 2 * x
+    >>> opti_opts.model_args = {"x": np.array([1.0, 2.0, 3.0])}
+    >>> opti_opts.cost_func = lambda y, x, truth: y - truth
+    >>> opti_opts.cost_args = {"truth": np.array([2.0, 5.0, 8.0])}
+    >>> msg = "Running model"
+    >>> innovs = _parfor_function_wrapper(opti_opts, msg, opti_opts.model_args)
+    >>> print(innovs)
+    [ 0. -1. -2.]
 
     """
     assert opti_opts.model_func is not None
@@ -670,8 +679,8 @@ def _finite_differences(
 
     Returns
     -------
-    jacobian :
-
+    jacobian : ndarray (A, N)
+        change in each of the innovations with respect to a change in each of the parameters
     gradient : ndarray (N, )
         gradient (1st derivatives) of the cost function
     hessian : ndarray (N, N)
@@ -923,9 +932,9 @@ def _double_dogleg(
 
     Parameters
     ----------
-    delta_param :
-        Small change in parameter values
-    gradient :
+    delta_param : (N, ) ndarray
+        Small change in parameter values, i.e. the full Newton step
+    gradient : (N, ) ndarray
         Gradient of cost function with respect to parameters
     grad_hessian_grad : float
         g'*Hess*g, units of (cost_func)**3/param**4
@@ -936,10 +945,15 @@ def _double_dogleg(
 
     Returns
     -------
-    new_delta_param
-    step_len
-    step_scale
-    step_type
+    new_delta_param : (N, ) ndarray
+        Change in parameter values to use, which stays within the trust radius
+    step_len : float
+        Length of the new step
+    step_scale : float
+        Scale factor applied to the Newton or Cauchy step, or for a "Newton-Cauchy" step, the weighting between the
+        two, where zero is the Cauchy point and one is the relaxed Newton point
+    step_type : str
+        Type of step taken, from {"Newton", "restrained Newton", "gradient", "Newton-Cauchy"}
 
     Notes
     -----
@@ -956,6 +970,11 @@ def _double_dogleg(
     >>> trust_radius = 2.
     >>> (new_delta_param, step_len, step_scale, step_type) = _double_dogleg(delta_param, \
     ...     gradient, grad_hessian_grad, x_bias, trust_radius)
+    >>> print(step_type)
+    Newton-Cauchy
+
+    >>> print(f"{step_len:.4f}")
+    2.0000
 
     """
     # Calculate some norms
@@ -1364,10 +1383,10 @@ def run_bpe(opti_opts: OptiOpts) -> tuple[BpeResults, Any]:
 
     Returns
     -------
-    bpe_results : dict
-        BPE results as a dictionary with the following keys:
-            TBD
-    results : class Results
+    bpe_results : class BpeResults
+        BPE results, including the initial and final parameters, innovations and costs, plus the covariance
+        and correlation of the final parameters
+    results : arbitrary return from model function
         Results of the model using the final set of parameters as determined by BPE
 
     Notes
@@ -1376,7 +1395,34 @@ def run_bpe(opti_opts: OptiOpts) -> tuple[BpeResults, Any]:
 
     Examples
     --------
-    >>> from dstauffman.estimation import run_bpe, OptiOpts #TODO: finish this
+    >>> from dstauffman.estimation import OptiOpts, OptiParam, run_bpe
+    >>> import numpy as np
+
+    Define a line, and the functions to get and set its parameters
+    >>> model = lambda x, coeffs: coeffs["slope"] * x + coeffs["offset"]
+    >>> cost = lambda y, x, coeffs, truth: y - truth
+    >>> get_param = lambda names, x, coeffs: np.array([coeffs[name] for name in names])
+    >>> set_param = lambda names, values, x, coeffs: coeffs.update(zip(names, values))
+
+    Estimate the slope and offset that best match the truth data, starting from an initial guess
+    >>> x = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
+    >>> opti_opts = OptiOpts()
+    >>> opti_opts.model_func = model
+    >>> opti_opts.model_args = {"x": x, "coeffs": {"slope": 1.0, "offset": 0.0}}
+    >>> opti_opts.cost_func = cost
+    >>> opti_opts.cost_args = {"truth": 3.0 * x + 2.0}
+    >>> opti_opts.get_param_func = get_param
+    >>> opti_opts.set_param_func = set_param
+    >>> opti_opts.params = [OptiParam("slope", best=1.0), OptiParam("offset", best=0.0)]
+    >>> bpe_results, results = run_bpe(opti_opts)
+    >>> print(bpe_results.begin_params)
+    [1. 0.]
+
+    >>> print(np.round(bpe_results.final_params, 6))
+    [3. 2.]
+
+    >>> print(np.round(results, 6))
+    [ 2.  5.  8. 11. 14.]
 
     """
     # check for valid parameters
@@ -1495,6 +1541,7 @@ def run_bpe(opti_opts: OptiOpts) -> tuple[BpeResults, Any]:
         # search for parameter set that is better than the current set
         failed = _dogleg_search(opti_opts, model_args, bpe_results, cur_results, delta_param, jacobian, gradient, hessian)
         bpe_results.costs.append(cur_results.cost)
+        bpe_results.num_iters += 1
 
         # save results from this iteration
         if is_saving:

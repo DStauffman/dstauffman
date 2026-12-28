@@ -2036,14 +2036,20 @@ def align_plots(fig: _FigOrListFig, pos: tuple[int, int] | None = None) -> None:
     Examples
     --------
     >>> from dstauffman.plotting import align_plots, make_time_plot
-    >>> #fig1 = make_time_plot("Plot 1", 0, 0) # TODO: get this working
-    >>> #fig2 = make_time_plot("Plot 2", 1, 1)
-    >>> #figs = [fig1, fig2]
-    >>> #align_plots(figs)
+    >>> import matplotlib.pyplot as plt
+    >>> import numpy as np
+    >>> time = np.arange(10.0)
+    >>> fig1 = make_time_plot("Plot 1", time, np.sin(time))
+    >>> fig2 = make_time_plot("Plot 2", time, np.cos(time))
+    >>> figs = [fig1, fig2]
+    >>> align_plots(figs)
+
+    Move both to a specific position
+    >>> align_plots(figs, pos=(50, 60))
 
     Close plots
-    >>> #plt.close(fig1)
-    >>> #plt.close(fig2)
+    >>> plt.close(fig1)
+    >>> plt.close(fig2)
 
     """
     # force figs to be a list

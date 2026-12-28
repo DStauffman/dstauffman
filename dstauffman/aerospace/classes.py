@@ -77,6 +77,50 @@ def _chop_wrapper[T](
     return_ends: bool = False,
     subclasses: _Sets | None = None,
 ) -> T | tuple[T, T, T]:
+    r"""
+    Chops the given data structure to the given time bounds.
+
+    Parameters
+    ----------
+    orig : class
+        Data structure to chop, which must have a `time` field
+    exclude : set of str
+        Names of the fields that are not a function of time, and thus should not be chopped
+    ti : float or numpy.datetime64, optional
+        Initial time to keep, inclusive, default is to start from the beginning
+    tf : float or numpy.datetime64, optional
+        Final time to keep, default is to go to the end
+    include_last : bool, optional, default is True
+        Whether to include the point at the final time
+    inplace : bool, optional, default is False
+        Whether to modify the original instance instead of a copy
+    return_ends : bool, optional, default is False
+        Whether to also return the data from before and after the given time bounds
+    subclasses : set of str, optional
+        Names of any fields that are data structures with their own `chop` method. These should also be in `exclude`
+
+    Returns
+    -------
+    left : class
+        Data from before the initial time, only returned if return_ends is True
+    out : class
+        Data within the time bounds
+    right : class
+        Data from after the final time, only returned if return_ends is True
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import KfInnov
+    >>> from dstauffman.aerospace.classes import _chop_wrapper
+    >>> import numpy as np
+    >>> innov = KfInnov()
+    >>> innov.time = np.arange(6)
+    >>> exclude = {"name", "chan", "units"}
+    >>> (left, out, right) = _chop_wrapper(innov, exclude, ti=2, tf=4, return_ends=True)
+    >>> print(left.time, out.time, right.time)
+    [0 1] [2 3 4] [5]
+
+    """
     assert orig.time is not None, "You can't chop an uninitialized time field."  # type: ignore[attr-defined]
     use_dates = is_datetime(orig.time)  # type: ignore[attr-defined]
     if ti is None:

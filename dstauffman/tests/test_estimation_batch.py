@@ -19,7 +19,7 @@ from unittest.mock import Mock, patch
 
 from slog import capture_output, LogLevel
 
-from dstauffman import compare_two_classes, Frozen, get_tests_dir, HAVE_H5PY, HAVE_NUMPY
+from dstauffman import compare_two_classes, Frozen, get_tests_dir, HAVE_H5PY, HAVE_NUMPY, MultipassExceptionWrapper
 import dstauffman.estimation as estm
 
 if HAVE_NUMPY:
@@ -545,13 +545,55 @@ class Test_estimation_batch__function_wrapper(unittest.TestCase):
 
 
 # %% estimation.batch._parfor_function_wrapper
+@unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
+@patch("dstauffman.estimation.batch.logger")
 class Test_estimation_batch__parfor_function_wrapper(unittest.TestCase):
     r"""
     Tests the estimation.batch._parfor_function_wrapper function with the following cases:
-        TBD
+        Nominal
+        No message
+        Different model args than in opti_opts
+        Error in the model
+        Error in the cost function
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.opti_opts = estm.OptiOpts()
+        self.opti_opts.model_func = lambda x: 2 * x
+        self.model_args = {"x": np.array([1.0, 2.0, 3.0])}
+        self.opti_opts.model_args = self.model_args
+        self.opti_opts.cost_func = lambda y, x, truth: y - truth
+        self.opti_opts.cost_args = {"truth": np.array([2.0, 5.0, 8.0])}
+        self.msg = "Running model"
+
+    def test_nominal(self, mock_logger: Mock) -> None:
+        innovs = estm.batch._parfor_function_wrapper(self.opti_opts, self.msg, self.model_args)
+        np.testing.assert_array_equal(innovs, np.array([0.0, -1.0, -2.0]))
+        mock_logger.log.assert_called_once_with(LogLevel.L8, self.msg)
+
+    def test_no_message(self, mock_logger: Mock) -> None:
+        innovs = estm.batch._parfor_function_wrapper(self.opti_opts, "", self.model_args)
+        np.testing.assert_array_equal(innovs, np.array([0.0, -1.0, -2.0]))
+        mock_logger.log.assert_not_called()
+
+    def test_different_model_args(self, mock_logger: Mock) -> None:
+        innovs = estm.batch._parfor_function_wrapper(self.opti_opts, self.msg, {"x": np.array([2.0, 3.0, 4.0])})
+        np.testing.assert_array_equal(innovs, np.array([2.0, 1.0, 0.0]))
+
+    def test_model_error(self, mock_logger: Mock) -> None:
+        error = ValueError("Bad model")
+        self.opti_opts.model_func = Mock(side_effect=error)
+        result = estm.batch._parfor_function_wrapper(self.opti_opts, self.msg, self.model_args)
+        assert isinstance(result, MultipassExceptionWrapper)
+        self.assertIs(result.ee, error)
+        with self.assertRaisesRegex(ValueError, "Bad model"):
+            result.re_raise()
+
+    def test_cost_error(self, mock_logger: Mock) -> None:
+        self.opti_opts.cost_args = {}
+        result = estm.batch._parfor_function_wrapper(self.opti_opts, self.msg, self.model_args)
+        assert isinstance(result, MultipassExceptionWrapper)
+        self.assertIsInstance(result.ee, TypeError)
 
 
 # %% estimation.batch._finite_differences
@@ -1117,7 +1159,15 @@ class Test_estimation_validate_opti_opts(unittest.TestCase):
 class Test_estimation_run_bpe(unittest.TestCase):
     r"""
     Tests the estimation.run_bpe function with the following cases:
-        TBD
+        Nominal
+        No logging
+        Max likelihood
+        Two sided
+        To convergence
+        Number of iterations
+        Saving
+        Start and final functions
+        Failed
     """
 
     def setUp(self) -> None:
@@ -1185,12 +1235,24 @@ class Test_estimation_run_bpe(unittest.TestCase):
     def test_to_convergence(self, mock_logger: Mock) -> None:
         self.opti_opts.max_iters = 100
         mock_logger.level = LogLevel.L5
-        estm.run_bpe(self.opti_opts)
+        bpe_results, _ = estm.run_bpe(self.opti_opts)
+        self.assertGreater(bpe_results.num_iters, 0)
+        self.assertLess(bpe_results.num_iters, 100)
+        # costs also include the initial and final runs
+        self.assertEqual(bpe_results.num_iters, len(bpe_results.costs) - 2)
         # for line in lines:
         #     if line.startswith('Declare convergence'):
         #         break
         # else:
         #     self.assertTrue(False, "Didn't converge")
+
+    def test_num_iters(self, mock_logger: Mock) -> None:
+        mock_logger.level = logging.CRITICAL
+        for max_iters in (0, 1, 2):
+            with self.subTest(max_iters=max_iters):
+                self.opti_opts.max_iters = max_iters
+                bpe_results, _ = estm.run_bpe(self.opti_opts)
+                self.assertEqual(bpe_results.num_iters, max_iters)
 
     @unittest.skipIf(not HAVE_H5PY, "Skipping due to missing h5py dependency.")
     def test_saving(self, mock_logger: Mock) -> None:
@@ -1200,6 +1262,9 @@ class Test_estimation_run_bpe(unittest.TestCase):
         self.opti_opts.output_folder = get_tests_dir()
         self.opti_opts.output_results = Path("temp_results.hdf5")
         estm.run_bpe(self.opti_opts)
+        for name in ("temp_results.hdf5", "bpe_results_iter_1.hdf5"):
+            bpe_results = estm.BpeResults.load(get_tests_dir() / name)
+            self.assertEqual(bpe_results.num_iters, 1)
         # TODO: test with more iterations and files?
 
     def test_startup_finish_funcs(self, mock_logger: Mock) -> None:

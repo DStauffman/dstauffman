@@ -369,21 +369,21 @@ def subspace(A: _M, B: _M) -> float:
 
 
 # %% Functions - ecdf
-def ecdf(y: float | list[float] | _N, /) -> tuple[_N, _N]:  # noqa: D417
+def ecdf(y: float | list[float] | _N, /) -> tuple[_N, _N]:
     r"""
     Calculate the empirical cumulative distribution function, as in Matlab's ecdf function.
 
     Parameters
     ----------
-    array_like of float
+    y : float or array_like of float
         Input samples
 
     Returns
     -------
     x : ndarray of float
-        cumulative probability
+        cumulative probability, i.e. the fraction of samples that are less than or equal to each value in f
     f : ndarray of float
-        function values evaluated at the points returned in x
+        sorted unique values from the input samples
 
     Notes
     -----

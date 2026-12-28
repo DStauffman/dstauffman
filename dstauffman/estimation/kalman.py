@@ -250,14 +250,14 @@ def propagate_covariance(P: _M, phi: _M, Q: _M, *, gamma: _M | None = None, inpl
 
     Parameters
     ----------
-    P :
+    P : (N, N) ndarray
         Covariance matrix
-    phi :
+    phi : (N, N) ndarray
         State transition matrix
-    Q :
+    Q : (N, N) ndarray, or (M, M) if using gamma
         Process noise matrix
-    gamma :
-        Shaping matrix?
+    gamma : (N, M) ndarray, optional
+        Shaping matrix that maps the M process noise terms to the N states, default is for Q to apply directly
     inplace : bool, optional, default is True
         Whether to update the value inplace or as a new output
 

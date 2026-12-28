@@ -48,6 +48,29 @@ logger = logging.getLogger(__name__)
 
 # %% Functions - _any
 def _any(x: Any) -> bool:
+    r"""
+    Determines if any of the given values are true, for scalars or arrays, and with or without numpy.
+
+    Parameters
+    ----------
+    x : bool, int, float or array_like
+        Value or values to check
+
+    Returns
+    -------
+    bool
+        Whether the scalar is true (nonzero), or whether any of the values in the array are
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace.orbit_conv import _any
+    >>> print(_any(0.0))
+    False
+
+    >>> print(_any([False, True, False]))
+    True
+
+    """
     if isinstance(x, bool):
         return x
     if isinstance(x, (int, float)):
@@ -416,7 +439,35 @@ def anomaly_mean_2_true(M: _N, e: _F) -> _N: ...
 @overload
 def anomaly_mean_2_true(M: _N, e: _N) -> _N: ...
 def anomaly_mean_2_true(M: _FN, e: _FN) -> np.floating | _N:
-    r"""Finds the eccentric anomaly from the true anomaly."""
+    r"""
+    Finds the true anomaly from the mean anomaly.
+
+    Parameters
+    ----------
+    M : float or (N, ) ndarray
+        Mean anomaly [rad]
+    e : float or (N, ) ndarray
+        Eccentricity
+
+    Returns
+    -------
+    nu : float or (N, ) ndarray
+        True anomaly [rad]
+
+    Notes
+    -----
+    #.  Goes through the eccentric anomaly, so it only works for elliptical orbits (e < 1).
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import anomaly_mean_2_true
+    >>> M = 1.0
+    >>> e = 0.1
+    >>> nu = anomaly_mean_2_true(M, e)
+    >>> print(f"{nu:.8f}")
+    1.17946926
+
+    """
     E = anomaly_mean_2_eccentric(M, e)
     nu = anomaly_eccentric_2_true(E, e)
     return nu

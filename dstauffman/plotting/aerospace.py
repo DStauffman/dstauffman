@@ -898,7 +898,7 @@ def plot_velocity(
     fields: dict[str, str] | None = None,
     **kwargs: Unpack[_KfDiffKwargs],
 ) -> _Figs | tuple[_Figs, dict[str, _N]]:
-    r"""Plots the Line of Sight histories."""
+    r"""Plots the velocity histories."""
     if fields is None:
         fields = {"vel": "Velocity"}
     out = plot_position(

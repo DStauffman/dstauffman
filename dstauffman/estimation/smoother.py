@@ -102,10 +102,10 @@ def bf_smoother(kf_record: KfRecord, lambda_bar: _N | None = None, LAMBDA_bar: _
     ----------
     kf_record : class dstauffman.estimation.KfRecord
         Record of all the interval Kalman Filter calculations
-    lambda_bar : (n_state, 1) ndarray, optional
-        final boundary condition on information vector
-    LAMBDA_bar :
-        final boundary condition on information matrix
+    lambda_bar : (n_state, ) ndarray, optional
+        final boundary condition on information vector, default is zeros
+    LAMBDA_bar : (n_state, n_state) ndarray, optional
+        final boundary condition on information matrix, default is zeros
 
     Returns
     -------
