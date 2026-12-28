@@ -1121,7 +1121,8 @@ class Test_plotting_make_categories_plot(unittest.TestCase):
     Tests the plotting.make_categories_plot function with the following cases:
         Nominal
         Minimal
-        TBD
+        Single lines (as subplots and as separate figures)
+        Datashader
     """
 
     def setUp(self) -> None:
@@ -1189,6 +1190,68 @@ class Test_plotting_make_categories_plot(unittest.TestCase):
 
     def test_minimal(self) -> None:
         self.figs = plot.make_categories_plot(self.description, self.time, self.data, self.cats)
+
+    def test_single_lines_subplots(self) -> None:
+        data = np.vstack((self.data, self.data / 2.0, -self.data))
+        self.figs = plot.make_categories_plot(
+            self.description,
+            self.time,
+            data,
+            self.cats,
+            cat_names=self.cat_names,
+            single_lines=True,
+            make_subplots=True,
+            show_rms=False,
+            units="m",
+            disp_xmin=-8.0,
+        )
+        self.assertEqual(len(self.figs), 1)
+        self.assertEqual(len(self.figs[0].axes), 6)
+        for ax in self.figs[0].axes:
+            # one row per channel and one column per category
+            spec = ax.get_subplotspec()
+            assert spec is not None
+            row = spec.rowspan.start
+            col = spec.colspan.start
+            line = ax.lines[-1]
+            self.assertEqual(line.get_label(), f"Channel {row + 1} {self.cat_names[col]}")
+            np.testing.assert_array_equal(line.get_ydata(), data[row, self.cats == col])
+            self.assertEqual(ax.get_ylabel(), f"Channel {row + 1} [m]")
+            self.assertEqual(ax.get_xlabel(), "Time [sec]")
+            self.assertEqual(ax.get_xlim()[0], -8.0)
+
+    def test_single_lines_figures(self) -> None:
+        data = np.vstack((self.data, self.data / 2.0))
+        self.figs = plot.make_categories_plot(
+            self.description,
+            self.time,
+            data,
+            self.cats,
+            cat_names=self.cat_names,
+            single_lines=True,
+            make_subplots=False,
+            show_rms=False,
+            disp_xmin=-8.0,
+            ylims=(-20.0, 20.0),
+        )
+        exp = ["Channel 1 rejected", "Channel 1 accepted", "Channel 2 rejected", "Channel 2 accepted"]
+        self.assertEqual(len(self.figs), 4)
+        for fig, label in zip(self.figs, exp):
+            assert fig.canvas.manager is not None
+            self.assertEqual(fig.canvas.manager.get_window_title(), f"{self.description} {label}")
+            ax = fig.axes[0]
+            self.assertEqual(ax.lines[-1].get_label(), label)
+            self.assertEqual(ax.get_xlabel(), "Time [sec]")
+            self.assertEqual(ax.get_xlim()[0], -8.0)
+            self.assertEqual(ax.get_ylim(), (-20.0, 20.0))
+
+    def test_single_lines_plot_zero(self) -> None:
+        self.figs = plot.make_categories_plot(
+            self.description, self.time, self.data + 100.0, self.cats, single_lines=True, plot_zero=True
+        )
+        self.assertEqual(len(self.figs[0].axes), 2)
+        for ax in self.figs[0].axes:
+            self.assertLessEqual(ax.get_ylim()[0], 0.0)
 
     @unittest.skipIf(not HAVE_DS, "Skipping due to missing datashader dependency.")
     def test_datashader_cats(self) -> None:

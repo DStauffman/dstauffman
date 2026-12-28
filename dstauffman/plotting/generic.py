@@ -1883,7 +1883,7 @@ def make_categories_plot(  # noqa: C901
     if fig_ax is None:
         # get the figure titles
         if single_lines:
-            titles = [f"{description} {e} {cat_names[cat]}" for cat in ordered_cats for e in elements]
+            titles = [f"{description} {e} {cat_names[cat]}" for e in elements for cat in ordered_cats]
         else:
             titles = [f"{description} {e}" for e in elements]
         # get the number of figures and axes to make
@@ -1897,6 +1897,9 @@ def make_categories_plot(  # noqa: C901
             num_rows = 1
         fig_ax = _create_figure(num_figs, num_rows, num_cols, description=description)
         assert fig_ax is not None
+        if single_lines and make_subplots:
+            # reorder from column-wise to have one row per channel and one column per category
+            fig_ax = tuple(fig_ax[j * num_channels + i] for i in range(num_channels) for j in range(num_cats))
         if make_subplots:
             figs = [fig_ax[0][0]]
             axes = [[ax for _, ax in fig_ax]]
@@ -1938,16 +1941,17 @@ def make_categories_plot(  # noqa: C901
                 markersize=6, markerfacecolor=this_color, color=this_color, label=cat_label, zorder=3, use_datashader=use_datashader)  # fmt: skip
             if bool(lines):
                 lines[0].set_linestyle("none" if bool(datashaders) or not single_lines else "-")
-        xlim = _label_x(this_axes, disp_xmin, disp_xmax, time_is_date, time_units, start_date)
-        zoom_ylim(this_axes, t_start=xlim[0], t_final=xlim[1])
-        if plot_zero:
-            show_zero_ylim(this_axes)
-        if ylims is not None:
-            this_axes.set_ylim(ylims)
+        subs = [fig_ax[i * num_cats + j][1] for j in range(num_cats)] if single_lines else [this_axes]
+        for sub in subs:
+            xlim = _label_x(sub, disp_xmin, disp_xmax, time_is_date, time_units, start_date)
+            zoom_ylim(sub, t_start=xlim[0], t_final=xlim[1])
+            if plot_zero:
+                show_zero_ylim(sub)
+            if ylims is not None:
+                sub.set_ylim(ylims)
         if i == 0:
             this_axes.set_title(description)
         if bool(this_ylabel) or single_lines:
-            subs = [fig_ax[i * num_cats + j][1] for j in range(num_cats)] if single_lines else [this_axes]
             for sub in subs:
                 sub.set_ylabel(this_ylabel)
                 sub.grid(True)

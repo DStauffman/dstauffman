@@ -257,7 +257,8 @@ def ecf2geod(
         p    = np.abs(z) / eps2
         s    = r0**2 / e2 / eps2
         q    = p**2 - b**2 + s
-        assert np.all(q > 0), "Q must be greater than zero, you need to avoid places very close to the center of the Earth."
+        # Note: allow NaNs to pass through to the output, consistent with the other algorithms
+        assert not np.any(q <= 0), "Q must be greater than zero, you need to avoid places very close to the center of the Earth."
         u    = p / np.sqrt(q)  # q > 0 required
         v    = b**2 * u**2 / q
         P    = 27 * v * s / q  # noqa: N806
@@ -358,7 +359,63 @@ def find_earth_intersect(
     units: str = "m",
     use_backside: bool = False,
 ) -> _N | tuple[_N, _N, _N]:
-    """Find where a given body unit vector may intersect the Earth."""
+    r"""
+    Find where a given body unit vector may intersect the Earth.
+
+    Parameters
+    ----------
+    position : (3, ) or (3, N) ndarray
+        Position to look from, in earth centered, earth fixed coordinates
+    pointing : (3, ) or (3, N) ndarray
+        Unit vector for the direction to look, in the same frame as the position
+    units : str, optional, from {"m", "ft"}
+        Units for the position and the output, default is meters
+    use_backside : bool, optional, default is False
+        Whether to return the point where the line exits the far side of the Earth instead of where it enters
+
+    Returns
+    -------
+    (3, ) or (3, N) ndarray
+        Location on the surface of the Earth, or NaNs if it isn't in the direction being looked at
+
+    Notes
+    -----
+    #.  The Earth is the WGS84 ellipsoid.  It is symmetric about the Z axis, so inertial coordinates also work if their
+        Z axis is aligned with the one for the Earth.
+    #.  Updated by David C. Stauffer in December 2026 to return NaNs for any intersections that are behind the position,
+        such as when pointing away from the Earth.
+    #.  When inside the Earth, the point where the line enters is always behind the position, so only use_backside=True
+        will find an intersection.
+
+    See Also
+    --------
+    find_earth_intersect_wrapper : Version that handles the frame rotations and returns latitude, longitude and altitude.
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import find_earth_intersect
+    >>> import numpy as np
+    >>> position = np.array([1.0e7, 0.0, 0.0])
+    >>> pointing = np.array([-1.0, 0.0, 0.0])
+    >>> earth_ecf = find_earth_intersect(position, pointing)
+    >>> print(f"{earth_ecf[0]:.1f}")
+    6378137.0
+
+    >>> earth_ecf = find_earth_intersect(position, pointing, use_backside=True)
+    >>> print(f"{earth_ecf[0]:.1f}")
+    -6378137.0
+
+    Look in a direction that misses the Earth
+    >>> pointing = np.array([0.0, 1.0, 0.0])
+    >>> print(find_earth_intersect(position, pointing))
+    [nan nan nan]
+
+    Look directly away from the Earth
+    >>> pointing = np.array([1.0, 0.0, 0.0])
+    >>> print(find_earth_intersect(position, pointing))
+    [nan nan nan]
+
+    """
     # Note equations derived using sympy and Earth Ellipsoid:
     # import sympy
     # px, py, pz, ux, uy, uz, a, b, d = sympy.symbols("px py pz ux uy uz a b d")
@@ -398,6 +455,8 @@ def find_earth_intersect(
         d = (component + b * np.sqrt(radical, where=radical >= 0, out=np.full(radical.shape, np.nan))) / magnitude
     else:
         d = (component - b * np.sqrt(radical, where=radical >= 0, out=np.full(radical.shape, np.nan))) / magnitude
+    # ignore intersections that are behind the position, with a small tolerance for positions already on the surface
+    d = np.where(d < -1e-9 * a, np.nan, d)
     return np.squeeze(np.vstack([px + d * ux, py + d * uy, pz + d * uz]))
 
 
@@ -413,7 +472,57 @@ def find_earth_intersect_wrapper(
     algorithm: str = "gersten",
     use_backside: bool = False,
 ) -> _N | tuple[_N, _N, _N]:
-    """Find where a given body unit vector may intersect the Earth with given quaternion rotations."""
+    r"""
+    Find where a given body unit vector may intersect the Earth with given quaternion rotations.
+
+    Parameters
+    ----------
+    position_eci : (3, ) or (3, N) ndarray
+        Position to look from, in earth centered inertial coordinates
+    q_body_eci : (4, ) or (4, N) ndarray
+        Quaternion that rotates vectors from the body frame to the inertial frame
+    vec_body : (3, ) or (3, N) ndarray
+        Unit vector for the direction to look, in the body frame
+    q_eci2ecf : (4, ) or (4, N) ndarray
+        Quaternion that rotates vectors from the inertial frame to the earth fixed frame
+    units : str, optional, from {"m", "ft"}
+        Units for the position and the output altitude, default is meters
+    output : str, optional, from {"combined", "split"}
+        Whether to return one combined array, or separate latitude, longitude and altitude
+    algorithm : str, optional, from {"gersten", "olson", "sofair"}
+        Algorithm to use to convert to geodetic coordinates, see ecf2geod for more details
+    use_backside : bool, optional, default is False
+        Whether to return the point where the line exits the far side of the Earth instead of where it enters
+
+    Returns
+    -------
+    (3, ) or (3, N) ndarray, or tuple of three ndarrays if output is "split"
+        Geodetic latitude [rad], longitude [rad] and altitude, or NaNs if the Earth isn't in the direction being
+        looked at
+
+    Notes
+    -----
+    #.  The point is on the surface of the Earth, so the altitude is nominally zero, to within the accuracy of the
+        chosen algorithm.
+
+    See Also
+    --------
+    find_earth_intersect : Finds the intersection in cartesian coordinates.
+
+    Examples
+    --------
+    >>> from dstauffman import RAD2DEG
+    >>> from dstauffman.aerospace import find_earth_intersect_wrapper
+    >>> import numpy as np
+    >>> position_eci = np.array([1.0e7, 1.0e7, 1.0e7])
+    >>> q_body_eci = np.array([0.0, 0.0, 0.0, 1.0])
+    >>> vec_body = np.array([-0.7274, -0.3637, -0.5819])
+    >>> q_eci2ecf = np.array([0.0, 0.0, 0.0, 1.0])
+    >>> earth_lla = find_earth_intersect_wrapper(position_eci, q_body_eci, vec_body, q_eci2ecf)
+    >>> print(f"lat={RAD2DEG * earth_lla[0]:.4f} deg, lon={RAD2DEG * earth_lla[1]:.4f} deg")
+    lat=27.2269 deg, lon=78.5624 deg
+
+    """
     pointing_eci = quat_times_vector(q_body_eci, vec_body)
     if False:  # pylint: disable=using-constant-test
         # Do calculations in ECI

@@ -236,7 +236,12 @@ class Test_aerospace_find_earth_intersect(unittest.TestCase):
         Nominal
         Backside
         Units
-        Outputs
+        Arrays
+        Misses the Earth
+        Pointing away
+        Mix of hits and misses
+        On the surface
+        Inside the Earth
     """
 
     def setUp(self) -> None:
@@ -269,6 +274,45 @@ class Test_aerospace_find_earth_intersect(unittest.TestCase):
         earth_vec = space.find_earth_intersect(position, pointing)
         np.testing.assert_array_almost_equal(earth_vec, exp)
 
+    def test_misses(self) -> None:
+        pointing = np.array([1.0, -1.0, 0.0]) / np.sqrt(2.0)
+        for use_backside in (False, True):
+            with self.subTest(use_backside=use_backside):
+                earth_vec = space.find_earth_intersect(self.position, pointing, use_backside=use_backside)
+                np.testing.assert_array_equal(earth_vec, np.full(3, np.nan))
+
+    def test_pointing_away(self) -> None:
+        for units, factor in (("m", 1.0), ("ft", M2FT)):
+            for use_backside in (False, True):
+                with self.subTest(units=units, use_backside=use_backside):
+                    earth_vec = space.find_earth_intersect(
+                        factor * self.position, -self.pointing, units=units, use_backside=use_backside
+                    )
+                    np.testing.assert_array_equal(earth_vec, np.full(3, np.nan))
+
+    def test_mixed(self) -> None:
+        position = np.column_stack([self.position, self.position])
+        pointing = np.column_stack([self.pointing, -self.pointing])
+        earth_vec = space.find_earth_intersect(position, pointing)
+        np.testing.assert_array_almost_equal(earth_vec, np.column_stack([self.exp, np.full(3, np.nan)]))
+
+    def test_on_surface(self) -> None:
+        lat = np.linspace(-1.5, 1.5, 61)
+        lon = np.linspace(-3.0, 3.0, 61)
+        up = np.vstack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)])
+        position = space.geod2ecf(np.vstack([lat, lon, np.zeros(61)]))
+        assert isinstance(position, np.ndarray)
+        # looking down hits at the current position, while looking up doesn't hit anything
+        np.testing.assert_allclose(space.find_earth_intersect(position, -up), position, atol=1e-3)
+        self.assertTrue(np.all(np.isnan(space.find_earth_intersect(position, up))))
+
+    def test_inside(self) -> None:
+        position = np.array([1e6, 0.0, 0.0])
+        pointing = np.array([1.0, 0.0, 0.0])
+        np.testing.assert_array_equal(space.find_earth_intersect(position, pointing), np.full(3, np.nan))
+        earth_vec = space.find_earth_intersect(position, pointing, use_backside=True)
+        np.testing.assert_allclose(earth_vec, np.array([6378137.0, 0.0, 0.0]), atol=1e-3)
+
 
 # %% aerospace.find_earth_intersect_wrapper
 @unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
@@ -279,6 +323,9 @@ class Test_aerospace_find_earth_intersect_wrapper(unittest.TestCase):
         Backside
         Units
         Outputs
+        Vectorized
+        Pointing away
+        Mix of hits and misses for all algorithms
     """
 
     def setUp(self) -> None:
@@ -312,9 +359,27 @@ class Test_aerospace_find_earth_intersect_wrapper(unittest.TestCase):
 
     def test_vectorized(self) -> None:
         pos = np.column_stack([self.position_eci, -self.position_eci])
-        earth_lla = space.find_earth_intersect_wrapper(pos, self.q_body_eci, self.vec_body, self.q_eci2ecf)
-        exp = np.column_stack([self.exp, np.array([-self.exp_back[0], self.exp_back[1] - np.pi, self.exp_back[2]])])
+        vec = np.column_stack([self.vec_body, -self.vec_body])
+        earth_lla = space.find_earth_intersect_wrapper(pos, self.q_body_eci, vec, self.q_eci2ecf)
+        exp = np.column_stack([self.exp, np.array([-self.exp[0], self.exp[1] - np.pi, self.exp[2]])])
         np.testing.assert_array_almost_equal(earth_lla, exp)
+
+    def test_pointing_away(self) -> None:
+        earth_lla = space.find_earth_intersect_wrapper(self.position_eci, self.q_body_eci, -self.vec_body, self.q_eci2ecf)
+        np.testing.assert_array_equal(earth_lla, np.full(3, np.nan))
+
+    def test_mixed(self) -> None:
+        # the second position has the Earth behind it
+        pos = np.column_stack([self.position_eci, -self.position_eci])
+        for algorithm in ("gersten", "olson", "sofair"):
+            with self.subTest(algorithm=algorithm):
+                earth_lla = space.find_earth_intersect_wrapper(
+                    pos, self.q_body_eci, self.vec_body, self.q_eci2ecf, algorithm=algorithm
+                )
+                assert isinstance(earth_lla, np.ndarray)
+                np.testing.assert_allclose(earth_lla[:2, 0], self.exp[:2], atol=1e-6)
+                np.testing.assert_allclose(earth_lla[2, 0], 0.0, atol=0.1)
+                np.testing.assert_array_equal(earth_lla[:, 1], np.full(3, np.nan))
 
 
 # %% Unit test execution
