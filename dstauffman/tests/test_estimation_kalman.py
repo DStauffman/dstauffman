@@ -52,13 +52,38 @@ class Test_estimation_calculate_kalman_gain(unittest.TestCase):
 
 
 # %% estimation.calculate_kalman_gain_opt
+@unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
 class Test_estimation_calculate_kalman_gain_opt(unittest.TestCase):
     r"""
     Tests the estimation.calculate_kalman_gain_opt function with the following cases:
-        TBD
+        Nominal
+        Single measurement
+        Matches non-optimized version
     """
 
-    pass  # TODO: write this
+    def test_nominal(self) -> None:
+        # independent states, so each gain is just P / (P + R)
+        P = np.diag(np.array([1.0, 3.0]))
+        K, Pz = estm.calculate_kalman_gain_opt(P, np.eye(2), np.eye(2))
+        np.testing.assert_allclose(K, np.diag([0.5, 0.75]), atol=1e-14)
+        np.testing.assert_allclose(Pz, np.diag([2.0, 4.0]), atol=1e-14)
+        np.testing.assert_array_equal(P, np.diag([1.0, 3.0]))
+
+    def test_single_measurement(self) -> None:
+        # the unmeasured state still has a gain, due to its correlation with the measured one
+        P = np.array([[4.0, 2.0], [2.0, 3.0]])
+        K, Pz = estm.calculate_kalman_gain_opt(P, np.array([[1.0, 0.0]]), np.array([[1.0]]))
+        np.testing.assert_allclose(K, np.array([[0.8], [0.4]]), atol=1e-14)
+        np.testing.assert_allclose(Pz, np.array([[5.0]]), atol=1e-14)
+
+    def test_matches(self) -> None:
+        P = np.array([[4.0, 2.0, 0.5], [2.0, 3.0, -0.2], [0.5, -0.2, 1.0]])
+        H = np.array([[1.0, 0.5, 0.0], [0.0, -1.0, 2.0]])
+        R = np.array([[0.5, 0.1], [0.1, 0.2]])
+        exp_K, exp_Pz = estm.calculate_kalman_gain(P, H, R, use_inverse=True, return_innov_cov=True)
+        K, Pz = estm.calculate_kalman_gain_opt(P, H, R)
+        np.testing.assert_allclose(K, exp_K, rtol=0, atol=1e-13)
+        np.testing.assert_allclose(Pz, exp_Pz, rtol=0, atol=1e-13)
 
 
 # %% estimation.calculate_prediction
@@ -194,13 +219,28 @@ class Test_estimation_propagate_covariance(unittest.TestCase):
 
 
 # %% estimation.propagate_covariance_opt
+@unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
 class Test_estimation_propagate_covariance_opt(unittest.TestCase):
     r"""
     Tests the estimation.propagate_covariance_opt function with the following cases:
-        TBD
+        Nominal
+        With gamma
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        # position and velocity, with a two second time step
+        self.phi = np.array([[1.0, 2.0], [0.0, 1.0]])
+        self.P = np.diag(np.array([4.0, 1.0]))
+
+    def test_nominal(self) -> None:
+        estm.propagate_covariance_opt(self.P, self.phi, np.diag(np.array([0.1, 0.2])))
+        np.testing.assert_allclose(self.P, np.array([[8.1, 2.0], [2.0, 1.2]]), atol=1e-14)
+
+    def test_gamma(self) -> None:
+        # a single noise term that affects both states
+        gamma = np.array([[2.0], [1.0]])
+        estm.propagate_covariance_opt(self.P, self.phi, np.array([[0.5]]), gamma=gamma)
+        np.testing.assert_allclose(self.P, np.array([[10.0, 3.0], [3.0, 1.5]]), atol=1e-14)
 
 
 # %% estimation.update_covariance
@@ -236,13 +276,25 @@ class Test_estimation_update_covariance(unittest.TestCase):
 
 
 # %% estimation.update_covariance_opt
+@unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
 class Test_estimation_update_covariance_opt(unittest.TestCase):
     r"""
     Tests the estimation.update_covariance_opt function with the following cases:
-        TBD
+        Nominal
+        No gain
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.P = np.array([[4.0, 2.0], [2.0, 3.0]])
+        self.H = np.array([[1.0, 0.0]])
+
+    def test_nominal(self) -> None:
+        estm.update_covariance_opt(self.P, np.array([[0.8], [0.4]]), self.H)
+        np.testing.assert_allclose(self.P, np.array([[0.8, 0.4], [0.4, 2.2]]), atol=1e-14)
+
+    def test_no_gain(self) -> None:
+        estm.update_covariance_opt(self.P, np.zeros((2, 1)), self.H)
+        np.testing.assert_array_equal(self.P, np.array([[4.0, 2.0], [2.0, 3.0]]))
 
 
 # %% Unit test execution

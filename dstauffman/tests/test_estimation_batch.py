@@ -26,6 +26,8 @@ if HAVE_NUMPY:
     import numpy as np
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from numpy.typing import NDArray
 
     _I = NDArray[np.int_]
@@ -116,6 +118,15 @@ def set_parameter(sim_params: SimParams, *, names: list[str], values: _N) -> Non
             setattr(sim_params, name, values[ix])
         else:  # pragma: no cover
             raise ValueError(f'Bad parameter name: "{name}".')
+
+
+# Functions - _get_logged_levels
+def _get_logged_levels(level: int, func: Callable[[], Any]) -> list[int]:
+    r"""Runs the function using a real logger at the given level, and returns the levels of the messages it would output."""
+    logger = logging.Logger("test_estimation_batch", level=level)  # noqa: LOG001
+    with patch("dstauffman.estimation.batch.logger", logger), patch.object(logger, "handle") as mock_handle:
+        func()
+    return [call.args[0].levelno for call in mock_handle.call_args_list]
 
 
 # %% estimation.OptiOpts
@@ -211,10 +222,20 @@ class Test_estimation_OptiParam(unittest.TestCase):
     @unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
     def test_get_array4(self) -> None:
         opti_param = estm.OptiParam("test")
-        params = [opti_param, opti_param]
-        for this_type in ["best", "min", "min_", "max", "max_", "minstep", "typical"]:
-            # just test that these all execute, but don't worry about values
-            estm.OptiParam.get_array(params, type_=this_type)
+        opti_param2 = estm.OptiParam("test2", best=2.5, min_=-10, max_=20, minstep=0.01, typical=5)
+        params = [opti_param, opti_param2]
+        for this_type, expected in {
+            "best": [np.nan, 2.5],
+            "min": [-np.inf, -10],
+            "min_": [-np.inf, -10],
+            "max": [np.inf, 20],
+            "max_": [np.inf, 20],
+            "minstep": [1e-4, 0.01],
+            "typical": [1.0, 5.0],
+        }.items():
+            with self.subTest(type_=this_type):
+                values = estm.OptiParam.get_array(params, type_=this_type)
+                np.testing.assert_array_equal(values, np.array(expected))
 
     def test_get_array5(self) -> None:
         opti_param = estm.OptiParam("test")
@@ -335,6 +356,8 @@ class Test_estimation_batch__print_divider(unittest.TestCase):
     Tests the estimation.batch._print_divider function with the following cases:
         With new line
         Without new line
+        Alternative level
+        Not logging
     """
 
     def setUp(self) -> None:
@@ -360,12 +383,8 @@ class Test_estimation_batch__print_divider(unittest.TestCase):
         mock_logger.log.assert_any_call(LogLevel.L0, "******************************")
 
     def test_not_logging(self, mock_logger: Mock) -> None:
-        estm.batch.logger.setLevel(LogLevel.L2)
-        estm.batch._print_divider()
-        self.assertEqual(mock_logger.log.call_count, 2)
-        mock_logger.log.assert_any_call(LogLevel.L5, " ")
-        mock_logger.log.assert_any_call(LogLevel.L5, "******************************")
-        # TODO: how to test that this wouldn't log anything?
+        self.assertEqual(_get_logged_levels(LogLevel.L5, estm.batch._print_divider), [LogLevel.L5, LogLevel.L5])
+        self.assertEqual(_get_logged_levels(LogLevel.L2, estm.batch._print_divider), [])
 
 
 # %% estimation.batch._calc_sum_squares
@@ -659,7 +678,21 @@ class Test_estimation_batch__finite_differences(unittest.TestCase):
         self.two_sided = False
         self.normalized = False
 
+    def _check_derivatives(self, jacobian: _N, gradient: _N, hessian: _N, tolerance: float) -> None:
+        # compare to the analytical derivatives of: magnitude * sin(2 * pi * frequency * time / 1000 + phase * pi / 180)
+        time = np.arange(201.0)
+        angle = 2 * np.pi * 12 * time / 1000 + np.pi
+        exp_jacobian = np.column_stack(
+            (np.sin(angle), 3.5 * 2 * np.pi * time / 1000 * np.cos(angle), 3.5 * np.pi / 180 * np.cos(angle))
+        )
+        np.testing.assert_allclose(jacobian, exp_jacobian, rtol=0, atol=tolerance)
+        assert self.cur_results.innovs is not None
+        np.testing.assert_allclose(gradient, jacobian.T @ self.cur_results.innovs, rtol=1e-12)
+        np.testing.assert_allclose(hessian, jacobian.T @ jacobian, rtol=1e-12)
+
     def test_nominal(self, mock_logger: Mock) -> None:
+        # Note: a large trust radius uses the minimum (and thus most accurate) steps
+        self.cur_results.trust_rad = 1e6
         jacobian, gradient, hessian = estm.batch._finite_differences(
             self.opti_opts,
             self.model_args,
@@ -671,6 +704,9 @@ class Test_estimation_batch__finite_differences(unittest.TestCase):
         self.assertEqual(jacobian.shape, (201, 3))
         self.assertEqual(gradient.shape, (3,))
         self.assertEqual(hessian.shape, (3, 3))
+        # one sided error is up to half the step times the second derivative: 0.01 / 2 * 3.5 * (2 * pi * 0.2)**2 = 0.028
+        self._check_derivatives(jacobian, gradient, hessian, tolerance=0.03)
+        self.assertEqual(self.bpe_results.num_evals, 4)
 
     def test_normalized(self, mock_logger: Mock) -> None:
         self.normalized = True
@@ -688,6 +724,7 @@ class Test_estimation_batch__finite_differences(unittest.TestCase):
 
     def test_two_sided(self, mock_logger: Mock) -> None:
         self.two_sided = True
+        self.cur_results.trust_rad = 1e6
         jacobian, gradient, hessian = estm.batch._finite_differences(
             self.opti_opts,
             self.model_args,
@@ -699,6 +736,9 @@ class Test_estimation_batch__finite_differences(unittest.TestCase):
         self.assertEqual(jacobian.shape, (201, 3))
         self.assertEqual(gradient.shape, (3,))
         self.assertEqual(hessian.shape, (3, 3))
+        # this should be much more accurate than using only one side
+        self._check_derivatives(jacobian, gradient, hessian, tolerance=1e-4)
+        self.assertEqual(self.bpe_results.num_evals, 7)
 
     def test_norm_and_two_sided(self, mock_logger: Mock) -> None:
         self.normalized = True
@@ -765,7 +805,12 @@ class Test_estimation_batch__predict_func_change(unittest.TestCase):
 class Test_estimation_batch__check_for_convergence(unittest.TestCase):
     r"""
     Tests the estimation.batch._check_for_convergence function with the following cases:
-        TBD
+        Not converged
+        Cosmax
+        Step length
+        Cost change
+        All three
+        No logging
     """
 
     def setUp(self) -> None:
@@ -820,13 +865,9 @@ class Test_estimation_batch__check_for_convergence(unittest.TestCase):
         )
 
     def test_no_logging(self, mock_logger: Mock) -> None:
-        mock_logger.setLevel(logging.NOTSET)  # CRITICAL
-        with capture_output("err") as ctx:
-            convergence = estm.batch._check_for_convergence(self.opti_opts, 0.5, 1.5, 2.5)
-        error = ctx.get_error()
-        ctx.close()
-        self.assertTrue(convergence)
-        self.assertEqual(error, "")
+        func = lambda: self.assertTrue(estm.batch._check_for_convergence(self.opti_opts, 0.5, 1.5, 2.5))  # noqa: E731
+        self.assertEqual(_get_logged_levels(LogLevel.L3, func), [LogLevel.L3, LogLevel.L3, LogLevel.L3])
+        self.assertEqual(_get_logged_levels(LogLevel.L2, func), [])
 
 
 # %% estimation.batch._double_dogleg
@@ -834,7 +875,10 @@ class Test_estimation_batch__check_for_convergence(unittest.TestCase):
 class Test_estimation_batch__double_dogleg(unittest.TestCase):
     r"""
     Tests the estimation.batch._double_dogleg function with the following cases:
-        TBD
+        Newton
+        Restrained Newton
+        Gradient
+        Newton-Cauchy, with angles between the two of more and less than 90 degrees
     """
 
     def setUp(self) -> None:
@@ -850,6 +894,10 @@ class Test_estimation_batch__double_dogleg(unittest.TestCase):
         new_delta_param, step_len, step_scale, step_type = estm.batch._double_dogleg(
             self.delta_param, self.gradient, self.grad_hessian_grad, self.x_bias, self.trust_radius
         )
+        self.assertEqual(step_type, "Newton")
+        self.assertEqual(step_scale, 1.0)
+        self.assertAlmostEqual(step_len, np.sqrt(5), 14)
+        np.testing.assert_array_equal(new_delta_param, self.delta_param)
 
     def test_small_bias(self) -> None:
         # Newton step outside trust_radius
@@ -857,30 +905,46 @@ class Test_estimation_batch__double_dogleg(unittest.TestCase):
         new_delta_param, step_len, step_scale, step_type = estm.batch._double_dogleg(
             self.delta_param, self.gradient, self.grad_hessian_grad, self.x_bias, self.trust_radius
         )
+        self.assertEqual(step_type, "restrained Newton")
+        self.assertAlmostEqual(step_scale, 2 / np.sqrt(5), 14)
+        self.assertAlmostEqual(step_len, self.trust_radius, 14)
+        np.testing.assert_allclose(new_delta_param, step_scale * self.delta_param, rtol=1e-14)
 
     def test_gradient_step(self) -> None:
-        # Newton step outside trust_radius
+        # Newton and Cauchy steps both outside trust_radius
         self.x_bias = 0.001
         new_delta_param, step_len, step_scale, step_type = estm.batch._double_dogleg(
             self.delta_param, self.gradient, self.grad_hessian_grad, self.x_bias, self.trust_radius
         )
+        self.assertEqual(step_type, "gradient")
+        self.assertAlmostEqual(step_scale, 0.08, 14)
+        self.assertAlmostEqual(step_len, self.trust_radius, 14)
+        np.testing.assert_allclose(new_delta_param, np.array([-1.2, -1.6]), rtol=1e-14)
 
     def test_dogleg1(self) -> None:
-        # Dogleg step 1
+        # Dogleg step 1, with the Cauchy step in roughly the opposite direction
         self.x_bias = 0.001
         self.grad_hessian_grad = 75.0
         new_delta_param, step_len, step_scale, step_type = estm.batch._double_dogleg(
             self.delta_param, self.gradient, self.grad_hessian_grad, self.x_bias, self.trust_radius
         )
+        self.assertEqual(step_type, "Newton-Cauchy")
+        self.assertAlmostEqual(step_len, self.trust_radius, 14)
+        self.assertGreater(step_scale, 0)
+        self.assertLess(step_scale, 1)
 
     def test_dogleg2(self) -> None:
-        # Dogleg step 2
-        self.x_bias = 0.001
+        # Dogleg step 2, with the Cauchy step at (-1, -4/3) in roughly the same direction
+        self.x_bias = 0.0
         self.grad_hessian_grad = 75.0
-        self.delta_param = 0.001 * np.array([1, 2])
+        self.delta_param = np.array([-1.0, -2.0])
         new_delta_param, step_len, step_scale, step_type = estm.batch._double_dogleg(
             self.delta_param, self.gradient, self.grad_hessian_grad, self.x_bias, self.trust_radius
         )
+        self.assertEqual(step_type, "Newton-Cauchy")
+        self.assertAlmostEqual(step_len, self.trust_radius, 14)
+        self.assertAlmostEqual(step_scale, (np.sqrt(3) - 4 / 3) / (2 / 3), 14)
+        np.testing.assert_allclose(new_delta_param, np.array([-1.0, -np.sqrt(3)]), rtol=1e-14)
 
 
 # %% estimation.batch._dogleg_search
@@ -889,7 +953,13 @@ class Test_estimation_batch__double_dogleg(unittest.TestCase):
 class Test_estimation_batch__dogleg_search(unittest.TestCase):
     r"""
     Tests the estimation.batch._dogleg_search function with the following cases:
-        TBD
+        Nominal
+        Normalized
+        Levenberg-Marquardt
+        Bad method
+        Limited by minimum
+        Shrink a Newton step
+        Exceed the step limit
     """
 
     def setUp(self) -> None:
@@ -951,8 +1021,10 @@ class Test_estimation_batch__dogleg_search(unittest.TestCase):
         # fmt: on
 
     def test_nominal(self, mock_logger: Mock) -> None:
+        # Note: this direction only gets worse, so it keeps halving the step until it gives up
         assert self.opti_opts.model_args is not None
-        estm.batch._dogleg_search(
+        begin_cost = self.cur_results.cost
+        failed = estm.batch._dogleg_search(
             self.opti_opts,
             self.opti_opts.model_args,
             self.bpe_results,
@@ -963,6 +1035,14 @@ class Test_estimation_batch__dogleg_search(unittest.TestCase):
             self.hessian,
             normalized=self.normalized,
         )
+        self.assertTrue(failed)
+        self.assertEqual(self.bpe_results.num_evals, 6)
+        steps = [x.args[2:4] for x in mock_logger.log.call_args_list if x.args[1].startswith(" Tried a %s step")]
+        self.assertEqual([x[0] for x in steps], 5 * ["restrained Newton"])
+        np.testing.assert_allclose([x[1] for x in steps], [1.0, 0.5, 0.25, 0.125, 0.0625], rtol=1e-14)
+        # nothing was better, so the results are unchanged
+        np.testing.assert_array_equal(self.cur_results.params, np.array([3.5, 12.0, 180.0]))
+        self.assertEqual(self.cur_results.cost, begin_cost)
 
     def test_normalized(self, mock_logger: Mock) -> None:
         assert self.opti_opts.model_args is not None
@@ -982,16 +1062,34 @@ class Test_estimation_batch__dogleg_search(unittest.TestCase):
     def test_levenberg_marquardt(self, mock_logger: Mock) -> None:
         assert self.opti_opts.model_args is not None
         self.opti_opts.search_method = "levenberg_marquardt"
-        estm.batch._dogleg_search(
+        begin_cost = self.cur_results.cost
+        begin_params = self.cur_results.params
+        assert begin_cost is not None
+        assert begin_params is not None
+        jacobian, gradient, hessian = estm.batch._finite_differences(
+            self.opti_opts, self.opti_opts.model_args, self.bpe_results, self.cur_results
+        )
+        # the first step is an improvement, but the longer second one is not, where lambda is one for the first step
+        exp_params = begin_params - np.linalg.solve(hessian + np.eye(3), gradient)
+        failed = estm.batch._dogleg_search(
             self.opti_opts,
             self.opti_opts.model_args,
             self.bpe_results,
             self.cur_results,
             self.delta_param,
-            self.jacobian,
-            self.gradient,
-            self.hessian,
+            jacobian,
+            gradient,
+            hessian,
             normalized=self.normalized,
+        )
+        self.assertFalse(failed)
+        self.assertEqual(self.bpe_results.num_evals, 6)
+        assert self.cur_results.params is not None
+        assert self.cur_results.cost is not None
+        np.testing.assert_allclose(self.cur_results.params, exp_params, rtol=1e-9)
+        self.assertLess(self.cur_results.cost, begin_cost)
+        mock_logger.log.assert_any_call(
+            LogLevel.L8, " With result: %s", "Worse result after expanding, so accept previous restrained step."
         )
 
     def test_bad_method(self, mock_logger: Mock) -> None:
@@ -1013,6 +1111,7 @@ class Test_estimation_batch__dogleg_search(unittest.TestCase):
     def test_minimums(self, mock_logger: Mock) -> None:
         assert self.opti_opts.model_args is not None
         self.opti_opts.params[0].min_ = 10  # type: ignore[index]
+        begin_cost = self.cur_results.cost
         estm.batch._dogleg_search(
             self.opti_opts,
             self.opti_opts.model_args,
@@ -1023,23 +1122,55 @@ class Test_estimation_batch__dogleg_search(unittest.TestCase):
             self.gradient,
             self.hessian,
             normalized=self.normalized,
+        )
+        # the step is moved to the minimum, and then no other steps are tried
+        self.assertEqual(self.bpe_results.num_evals, 2)
+        self.assertEqual(self.opti_opts.model_args["sim_params"].magnitude, 10)
+        mock_logger.log.assert_any_call(LogLevel.L8, " Caution, the step length was limited by the given bounds.")
+        # it was worse, so the results are unchanged
+        np.testing.assert_array_equal(self.cur_results.params, np.array([3.5, 12.0, 180.0]))
+        self.assertEqual(self.cur_results.cost, begin_cost)
+
+    def _run_bad_newton_step(self) -> bool:
+        # Newton step from a phase of 180 to -120 is worse, but half of that to 30 is better (truth is 90)
+        assert self.opti_opts.model_args is not None
+        assert self.opti_opts.params is not None
+        self.opti_opts.params[2].min_ = -360
+        self.cur_results.trust_rad = 1000000
+        return estm.batch._dogleg_search(
+            self.opti_opts,
+            self.opti_opts.model_args,
+            self.bpe_results,
+            self.cur_results,
+            np.array([0.0, 0.0, -300.0]),
+            self.jacobian,
+            np.array([0.0, 0.0, 300.0]),
+            np.diag(np.array([0.0, 0.0, 1.0])),
         )
 
-    def test_huge_trust_radius(self, mock_logger: Mock) -> None:
-        assert self.opti_opts.model_args is not None
-        # TODO: figure out how to get this to shrink a Newton step.
-        self.opti_opts.trust_radius = 1000000
-        estm.batch._dogleg_search(
-            self.opti_opts,
-            self.opti_opts.model_args,
-            self.bpe_results,
-            self.cur_results,
-            self.delta_param,
-            self.jacobian,
-            self.gradient,
-            self.hessian,
-            normalized=self.normalized,
+    def test_shrink_newton_step(self, mock_logger: Mock) -> None:
+        begin_cost = self.cur_results.cost
+        assert begin_cost is not None
+        failed = self._run_bad_newton_step()
+        self.assertFalse(failed)
+        self.assertEqual(self.bpe_results.num_evals, 3)
+        np.testing.assert_allclose(self.cur_results.params, np.array([3.5, 12.0, 30.0]), rtol=1e-12)  # type: ignore[arg-type]
+        self.assertLess(self.cur_results.cost, begin_cost)  # type: ignore[arg-type]
+        results = [x.args[2] for x in mock_logger.log.call_args_list if x.args[1] == " With result: %s"]
+        self.assertEqual(
+            results,
+            ["Bad step rejected, try still smaller step.", "Improvement after shrinking, so accept this restrained step."],
         )
+
+    def test_step_limit(self, mock_logger: Mock) -> None:
+        self.opti_opts.step_limit = 1
+        begin_cost = self.cur_results.cost
+        failed = self._run_bad_newton_step()
+        self.assertTrue(failed)
+        self.assertEqual(self.bpe_results.num_evals, 2)
+        np.testing.assert_array_equal(self.cur_results.params, np.array([3.5, 12.0, 180.0]))
+        self.assertEqual(self.cur_results.cost, begin_cost)
+        mock_logger.log.assert_any_call(LogLevel.L8, "Died on step cuts.")
 
 
 # %% estimation.batch._analyze_results
@@ -1050,6 +1181,7 @@ class Test_estimation_batch__analyze_results(unittest.TestCase):
     Tests the estimation.batch._analyze_results function with the following cases:
         Nominal
         Normalized
+        No iterations
     """
 
     def setUp(self) -> None:
@@ -1060,16 +1192,34 @@ class Test_estimation_batch__analyze_results(unittest.TestCase):
         self.jacobian = np.array([[1, 2], [3, 4], [5, 6]])
         self.normalized = False
 
+    def _check_results(self) -> None:
+        # covariance is the inverse of J.T @ J = [[35, 44], [44, 56]]
+        exp_covariance = np.array([[56.0, -44.0], [-44.0, 35.0]]) / 24
+        exp_correlation = np.array([[1.0, -44 / np.sqrt(56 * 35)], [-44 / np.sqrt(56 * 35), 1.0]])
+        assert self.bpe_results.covariance is not None
+        assert self.bpe_results.correlation is not None
+        assert self.bpe_results.info_svd is not None
+        np.testing.assert_allclose(self.bpe_results.covariance, exp_covariance, rtol=1e-12)
+        np.testing.assert_allclose(self.bpe_results.correlation, exp_correlation, rtol=1e-12)
+        np.testing.assert_allclose(self.bpe_results.info_svd @ self.bpe_results.info_svd.T, np.eye(2), atol=1e-14)
+
     def test_nominal(self, mock_logger: Mock) -> None:
         estm.batch._analyze_results(self.opti_opts, self.bpe_results, self.jacobian, self.normalized)
+        self._check_results()
 
     def test_normalized(self, mock_logger: Mock) -> None:
+        # the correlation doesn't depend on the scaling, and the covariance is for the normalized parameters
         self.normalized = True
+        self.opti_opts.params = [estm.OptiParam("a", typical=2.0), estm.OptiParam("b", typical=5.0)]
         estm.batch._analyze_results(self.opti_opts, self.bpe_results, self.jacobian, self.normalized)
+        self._check_results()
 
     def test_no_iters(self, mock_logger: Mock) -> None:
         self.opti_opts.max_iters = 0
         estm.batch._analyze_results(self.opti_opts, self.bpe_results, self.jacobian, self.normalized)
+        self.assertIsNone(self.bpe_results.covariance)
+        self.assertIsNone(self.bpe_results.correlation)
+        self.assertIsNone(self.bpe_results.info_svd)
 
 
 # %% estimation.validate_opti_opts
@@ -1077,7 +1227,9 @@ class Test_estimation_batch__analyze_results(unittest.TestCase):
 class Test_estimation_validate_opti_opts(unittest.TestCase):
     r"""
     Tests the estimation.validate_opti_opts function with the following cases:
-        TBD
+        Nominal
+        No logging
+        Not valid (one for each option that is checked)
     """
 
     def setUp(self) -> None:
@@ -1095,9 +1247,11 @@ class Test_estimation_validate_opti_opts(unittest.TestCase):
         self.opti_opts.params         = [1, 2]  # type: ignore[list-item]
         # fmt: on
 
-    def support(self) -> None:
-        with self.assertRaises(AssertionError):
+    def support(self, message: str) -> None:
+        # check the message, so that it can't fail for some other reason
+        with self.assertRaises(AssertionError) as context:
             estm.validate_opti_opts(self.opti_opts)
+        self.assertEqual(str(context.exception), message)
 
     def test_nominal(self, mock_logger: Mock) -> None:
         is_valid = estm.validate_opti_opts(self.opti_opts)
@@ -1106,51 +1260,57 @@ class Test_estimation_validate_opti_opts(unittest.TestCase):
         mock_logger.log.assert_any_call(LogLevel.L5, "Validating optimization options.")
 
     def test_no_logging(self, mock_logger: Mock) -> None:
-        estm.batch.logger.setLevel(LogLevel.L3)
-        is_valid = estm.validate_opti_opts(self.opti_opts)
-        self.assertTrue(is_valid)
-        mock_logger.log.assert_any_call(LogLevel.L5, "******************************")
-        mock_logger.log.assert_any_call(LogLevel.L5, "Validating optimization options.")
+        func = lambda: self.assertTrue(estm.validate_opti_opts(self.opti_opts))  # noqa: E731
+        self.assertEqual(_get_logged_levels(LogLevel.L5, func), [LogLevel.L5, LogLevel.L5])
+        self.assertEqual(_get_logged_levels(LogLevel.L3, func), [])
 
     def test_not_valid1(self, mock_logger: Mock) -> None:
         self.opti_opts.model_func = None
-        self.support()
+        self.support("Model function must be callable.")
 
     def test_not_valid2(self, mock_logger: Mock) -> None:
         self.opti_opts.model_args = None
-        self.support()
+        self.support("Model args must be a dictionary.")
 
     def test_not_valid3(self, mock_logger: Mock) -> None:
         self.opti_opts.cost_func = None
-        self.support()
+        self.support("Cost function must be callable.")
 
     def test_not_valid4(self, mock_logger: Mock) -> None:
         self.opti_opts.cost_args = None
-        self.support()
+        self.support("Cost args must be a dictionary.")
 
     def test_not_valid5(self, mock_logger: Mock) -> None:
         self.opti_opts.get_param_func = None
-        self.support()
+        self.support("Get parameters function must be callable.")
 
     def test_not_valid6(self, mock_logger: Mock) -> None:
         self.opti_opts.set_param_func = None
-        self.support()
+        self.support("Set parameters function must be callable.")
 
     def test_not_valid7(self, mock_logger: Mock) -> None:
         self.opti_opts.params = []
-        self.support()
+        self.support("Must Estimation at least one parameter.")
 
     def test_not_valid8(self, mock_logger: Mock) -> None:
         self.opti_opts.params = None
-        self.support()
+        self.support("Must Estimation at least one parameter.")
 
     def test_not_valid9(self, mock_logger: Mock) -> None:
         self.opti_opts.slope_method = "bad_sided"
-        self.support()
+        self.support("Unknown slope_method of bad_sided")
 
     def test_not_valid10(self, mock_logger: Mock) -> None:
         self.opti_opts.search_method = "wild_ass_guess"
-        self.support()
+        self.support("Unknown search_method of wild_ass_guess")
+
+    def test_not_valid11(self, mock_logger: Mock) -> None:
+        self.opti_opts.output_folder = "folder"  # type: ignore[assignment]
+        self.support("Use None or pathlib.Path, not str for output_folder.")
+
+    def test_not_valid12(self, mock_logger: Mock) -> None:
+        self.opti_opts.output_results = "results.hdf5"  # type: ignore[assignment]
+        self.support("Use None or pathlib.Path, not str for output_results.")
 
 
 # %% estimation.run_bpe
@@ -1167,6 +1327,7 @@ class Test_estimation_run_bpe(unittest.TestCase):
         Number of iterations
         Saving
         Start and final functions
+        Recover from bad steps
         Failed
     """
 
@@ -1195,24 +1356,56 @@ class Test_estimation_run_bpe(unittest.TestCase):
         self.opti_opts.params.append(estm.OptiParam("frequency", best=20, min_=1, max_=1000, typical=60, minstep=0.01))
         self.opti_opts.params.append(estm.OptiParam("phase", best=180, min_=0, max_=360, typical=100, minstep=0.1))
 
+    def _check_solution(self, bpe_results: estm.BpeResults, results: _N) -> None:
+        # The truth has a phase of 90 degrees, but starts 10 msec sooner, which is another 36 degrees. Flipping the sign of the
+        # magnitude and moving the phase by 180 degrees is an identical solution.
+        assert bpe_results.final_params is not None
+        assert bpe_results.final_cost is not None
+        magnitude, frequency, phase = bpe_results.final_params
+        self.assertAlmostEqual(abs(magnitude), 5.0, 4)
+        self.assertAlmostEqual(frequency, 10.0, 4)
+        self.assertAlmostEqual(phase, 126.0 if magnitude > 0 else 306.0, 4)
+        self.assertLess(bpe_results.final_cost, 1e-8)
+        expected = 5 * np.sin(2 * np.pi * 10 * np.arange(251.0) / 1000 + 126 * np.pi / 180)
+        np.testing.assert_allclose(results, expected, rtol=0, atol=1e-4)
+
     def test_nominal(self, mock_logger: Mock) -> None:
         mock_logger.level = LogLevel.L5
         bpe_results, results = estm.run_bpe(self.opti_opts)
-        # TODO: check logging results?
-        self.assertTrue(isinstance(bpe_results, estm.BpeResults))
-        self.assertTrue(isinstance(results, np.ndarray))
+        self.assertIsInstance(bpe_results, estm.BpeResults)
+        self.assertEqual(bpe_results.param_names, [b"magnitude", b"frequency", b"phase"])
+        np.testing.assert_array_equal(bpe_results.begin_params, np.array([3.5, 12.0, 180.0]))
+        self._check_solution(bpe_results, results)
+        # every iteration must be at least as good as the last
+        self.assertEqual(bpe_results.costs[0], bpe_results.begin_cost)
+        self.assertEqual(bpe_results.costs[-1], bpe_results.final_cost)
+        self.assertTrue(np.all(np.diff(bpe_results.costs[:-1]) <= 0))
+        # the given arguments aren't modified
+        assert self.opti_opts.model_args is not None
+        self.assertEqual(self.opti_opts.model_args["sim_params"].magnitude, 3.5)
+        # check the overall progression of the log
+        messages = [x.args[1] for x in mock_logger.log.call_args_list]
+        self.assertEqual(messages.count("Running iteration %s."), bpe_results.num_iters)
+        major = ["Validating optimization options.", "Running initial simulation.", "Running iteration %s."]
+        major += ["Running final simulation.", "Analyzing final results.", "BPE Model completed: %s"]
+        indices = [messages.index(x) for x in major]
+        self.assertEqual(indices, sorted(indices))
 
     def test_no_logging(self, mock_logger: Mock) -> None:
-        estm.batch.logger.setLevel(logging.CRITICAL)
-        mock_logger.level = logging.CRITICAL
-        estm.run_bpe(self.opti_opts)
-        # TODO: check logging results
+        self.opti_opts.max_iters = 1
+        func = lambda: estm.run_bpe(self.opti_opts)  # noqa: E731
+        self.assertEqual(_get_logged_levels(logging.CRITICAL, func), [])
+        levels = _get_logged_levels(LogLevel.L5, func)
+        self.assertGreater(len(levels), 0)
+        self.assertEqual(min(levels), LogLevel.L5)
+        self.assertEqual(min(_get_logged_levels(LogLevel.L8, func)), LogLevel.L8)
 
     def test_max_likelihood(self, mock_logger: Mock) -> None:
         estm.batch.logger.setLevel(logging.CRITICAL)
         mock_logger.level = logging.CRITICAL
         self.opti_opts.is_max_like = True
-        estm.run_bpe(self.opti_opts)
+        bpe_results, results = estm.run_bpe(self.opti_opts)
+        self._check_solution(bpe_results, results)
 
     def test_normalized(self, mock_logger: Mock) -> None:
         pass  # TODO: method not yet coded all the way
@@ -1220,31 +1413,27 @@ class Test_estimation_run_bpe(unittest.TestCase):
     def test_two_sided(self, mock_logger: Mock) -> None:
         mock_logger.level = LogLevel.L5
         self.opti_opts.slope_method = "two_sided"
-        estm.run_bpe(self.opti_opts)
-        # for (ix, line) in enumerate(lines):
-        #     if line == 'Running iteration 1.':
-        #         self.assertTrue(lines[ix+1].startswith('  Running model with magnitude'))
-        #         self.assertTrue(lines[ix+2].startswith('  Running model with magnitude'))
-        #         break
-        # else:
-        #     self.assertTrue(False, 'two sided had issues')
-        # rerun with no logging
-        estm.batch.logger.setLevel(logging.CRITICAL)
-        estm.run_bpe(self.opti_opts)
+        bpe_results, results = estm.run_bpe(self.opti_opts)
+        self._check_solution(bpe_results, results)
+        # each iteration should start by running every parameter twice
+        messages = [x.args[1] for x in mock_logger.log.call_args_list]
+        ix = messages.index("Running iteration %s.") + 1
+        names = [x.split(" = ")[0].split(" ")[-1] for x in messages[ix : ix + 7]]
+        self.assertEqual(names[:6], 2 * ["magnitude", "frequency", "phase"])
+        self.assertNotIn(names[6], {"magnitude", "frequency", "phase"})
 
     def test_to_convergence(self, mock_logger: Mock) -> None:
         self.opti_opts.max_iters = 100
         mock_logger.level = LogLevel.L5
-        bpe_results, _ = estm.run_bpe(self.opti_opts)
+        bpe_results, results = estm.run_bpe(self.opti_opts)
+        self._check_solution(bpe_results, results)
         self.assertGreater(bpe_results.num_iters, 0)
         self.assertLess(bpe_results.num_iters, 100)
         # costs also include the initial and final runs
         self.assertEqual(bpe_results.num_iters, len(bpe_results.costs) - 2)
-        # for line in lines:
-        #     if line.startswith('Declare convergence'):
-        #         break
-        # else:
-        #     self.assertTrue(False, "Didn't converge")
+        messages = [x.args[1] for x in mock_logger.log.call_args_list]
+        self.assertTrue(any(x.startswith("Declare convergence") for x in messages))
+        self.assertFalse(any(x.startswith("Stopped iterating") for x in messages))
 
     def test_num_iters(self, mock_logger: Mock) -> None:
         mock_logger.level = logging.CRITICAL
@@ -1268,20 +1457,53 @@ class Test_estimation_run_bpe(unittest.TestCase):
         # TODO: test with more iterations and files?
 
     def test_startup_finish_funcs(self, mock_logger: Mock) -> None:
-        self.opti_opts.start_func = lambda sim_params: {"settings": None, "additional": None}
-        self.opti_opts.final_func = lambda sim_params, settings, additional: None
+        start_func = Mock(return_value={"settings": 1, "additional": "text"})
+        final_func = Mock()
+        self.opti_opts.start_func = start_func
+        self.opti_opts.final_func = final_func
+        self.opti_opts.max_iters = 1
         estm.batch.logger.setLevel(logging.CRITICAL)
         mock_logger.level = logging.CRITICAL
         estm.run_bpe(self.opti_opts)
+        # each is called once with the working copy of the model arguments, plus the final one gets what the start one returned
+        start_func.assert_called_once()
+        final_func.assert_called_once()
+        self.assertEqual(set(start_func.call_args.kwargs), {"sim_params"})
+        self.assertEqual(set(final_func.call_args.kwargs), {"sim_params", "settings", "additional"})
+        self.assertIs(final_func.call_args.kwargs["sim_params"], start_func.call_args.kwargs["sim_params"])
+        self.assertEqual(final_func.call_args.kwargs["settings"], 1)
+        self.assertEqual(final_func.call_args.kwargs["additional"], "text")
+
+    def _use_arctan_model(self) -> None:
+        # Newton steps on arctan(x) overshoot by more each time when starting too far from the solution of zero
+        self.opti_opts.model_func = lambda state: np.arctan(state["x"])
+        self.opti_opts.model_args = {"state": {"x": np.array([3.0])}}
+        self.opti_opts.cost_func = lambda results, state: results
+        self.opti_opts.cost_args = {}
+        self.opti_opts.get_param_func = lambda names, state: state["x"].copy()
+        self.opti_opts.set_param_func = lambda names, values, state: state.update(x=values.copy())
+        self.opti_opts.params = [estm.OptiParam("x", best=3.0)]
+        self.opti_opts.trust_radius = 100.0
+
+    def test_recovers(self, mock_logger: Mock) -> None:
+        mock_logger.level = LogLevel.L5
+        self._use_arctan_model()
+        bpe_results, _ = estm.run_bpe(self.opti_opts)
+        mock_logger.log.assert_any_call(LogLevel.L8, " With result: %s", "Bad step rejected, try still smaller step.")
+        assert bpe_results.final_params is not None
+        self.assertAlmostEqual(bpe_results.final_params[0], 0.0, 8)
 
     def test_failed(self, mock_logger: Mock) -> None:
-        # TODO: this case doesn't fail yet.  Make it do so.
-        self.opti_opts.max_iters = 1
-        self.opti_opts.tol_delta_step = 100
+        mock_logger.level = LogLevel.L5
+        self._use_arctan_model()
         self.opti_opts.step_limit = 1
-        estm.batch.logger.setLevel(logging.CRITICAL)
-        mock_logger.level = logging.CRITICAL
-        estm.run_bpe(self.opti_opts)
+        bpe_results, results = estm.run_bpe(self.opti_opts)
+        mock_logger.log.assert_any_call(LogLevel.L8, "Died on step cuts.")
+        # stops after the first iteration, and goes back to the best parameters
+        self.assertEqual(bpe_results.num_iters, 1)
+        np.testing.assert_array_equal(bpe_results.final_params, np.array([3.0]))
+        np.testing.assert_array_equal(results, np.arctan(np.array([3.0])))
+        self.assertEqual(bpe_results.final_cost, bpe_results.begin_cost)
 
     def tearDown(self) -> None:
         if self.opti_opts.output_results is not None and self.opti_opts.output_folder is not None:

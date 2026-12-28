@@ -1353,7 +1353,7 @@ def validate_opti_opts(opti_opts: OptiOpts) -> bool:
     if not callable(opti_opts.get_param_func):
         raise AssertionError("Get parameters function must be callable.")  # noqa: TRY004
     if not callable(opti_opts.set_param_func):
-        raise AssertionError("Get paramaters function must be callable.")  # noqa: TRY004
+        raise AssertionError("Set parameters function must be callable.")  # noqa: TRY004
     if opti_opts.output_folder is not None and not isinstance(opti_opts.output_folder, Path):
         raise AssertionError("Use None or pathlib.Path, not str for output_folder.")
     if opti_opts.output_results is not None and not isinstance(opti_opts.output_results, Path):

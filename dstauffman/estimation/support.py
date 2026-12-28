@@ -21,6 +21,44 @@ if HAVE_NUMPY:
     import numpy as np
 
 
+# %% _split_indices
+def _split_indices(part: str) -> tuple[str, list[int | str]]:
+    r"""
+    Splits a field name into the name itself, and any indices or dictionary keys that follow it.
+
+    Parameters
+    ----------
+    part : str
+        Name of the field, with any number of optional indices
+
+    Returns
+    -------
+    name : str
+        Name of the field without any indices
+    keys : list of int or str
+        Indices or dictionary keys in the order to apply them
+
+    Examples
+    --------
+    >>> from dstauffman.estimation.support import _split_indices
+    >>> print(_split_indices("field1"))
+    ('field1', [])
+
+    >>> print(_split_indices("field3['b'][1]"))
+    ('field3', ['b', 1])
+
+    """
+    name, *indices = part.split("[")
+    keys: list[int | str] = []
+    for index in indices:
+        this_index = index.split("]")[0]
+        try:
+            keys.append(int(this_index))
+        except ValueError:
+            keys.append(this_index.replace('"', "").replace("'", ""))
+    return (name, keys)
+
+
 # %% _get_sub_level
 def _get_sub_level(this_sub: Any, part: str) -> Any:
     r"""
@@ -57,22 +95,10 @@ def _get_sub_level(this_sub: Any, part: str) -> Any:
     2.5
 
     """
-    # simple case
-    if "[" not in part:
-        return getattr(this_sub, part)
-
-    # not so simple case
-    sub_parts = part.split("[")
-    temp_sub = getattr(this_sub, sub_parts[0])
-    this_index = sub_parts[1].split("]")[0]
-    try:
-        this_key: int | str = int(this_index)
-    except Exception:  # pylint: disable=broad-exception-caught  # noqa: BLE001
-        this_key = this_index.replace('"', "").replace("'", "")
-    this_value = temp_sub[this_key]
-    if len(sub_parts) > 2:
-        ix = sub_parts[2].split("]")[0]
-        this_value = this_value[int(ix)]
+    name, keys = _split_indices(part)
+    this_value = getattr(this_sub, name)
+    for key in keys:
+        this_value = this_value[key]
     return this_value
 
 
@@ -213,22 +239,16 @@ def set_parameter(param: Any, names: list[str], values: list[Any]) -> None:
         while level < len(parts) - 1:
             this_sub = _get_sub_level(this_sub, parts[level])
             level += 1
-        # find the key for this last level
-        if "[" not in parts[level]:
-            setattr(this_sub, parts[level], value)
+        # find the keys for this last level
+        field, keys = _split_indices(parts[level])
+        if not keys:
+            setattr(this_sub, field, value)
             continue
-        sub_parts = parts[level].split("[")
-        this_index = sub_parts[1].split("]")[0]
-        try:
-            this_key: int | str = int(this_index)
-        except Exception:  # pylint: disable=broad-exception-caught  # noqa: BLE001
-            this_key = this_index.replace('"', "").replace("'", "")
-        # set the value once on the last level
-        if len(sub_parts) > 2:
-            ix = sub_parts[2].split("]")[0]
-            getattr(this_sub, sub_parts[0])[this_key][int(ix)] = value
-        else:
-            getattr(this_sub, sub_parts[0])[this_key] = value
+        # set the value once on the last key
+        this_value = getattr(this_sub, field)
+        for key in keys[:-1]:
+            this_value = this_value[key]
+        this_value[keys[-1]] = value
 
 
 # %% Unit test

@@ -111,14 +111,84 @@ class _Parameters(Frozen):
         self.models[1].field4["new"][1] = 444
 
 
+# %% estimation.support._split_indices
+class Test_estimation_support__split_indices(unittest.TestCase):
+    r"""
+    Tests the estimation.support._split_indices function with the following cases:
+        No indices
+        Integers
+        Dictionary keys
+        Mixed
+    """
+
+    def test_no_indices(self) -> None:
+        self.assertEqual(estm.support._split_indices("field"), ("field", []))
+
+    def test_integers(self) -> None:
+        self.assertEqual(estm.support._split_indices("field[0]"), ("field", [0]))
+        self.assertEqual(estm.support._split_indices("field[-1][2][30]"), ("field", [-1, 2, 30]))
+
+    def test_keys(self) -> None:
+        for part in ("field['a']", 'field["a"]', "field[a]"):
+            with self.subTest(part=part):
+                self.assertEqual(estm.support._split_indices(part), ("field", ["a"]))
+
+    def test_mixed(self) -> None:
+        self.assertEqual(estm.support._split_indices("field['a'][1]['b'][2]"), ("field", ["a", 1, "b", 2]))
+
+
 # %% estimation.support._get_sub_level
 class Test_estimation_support__get_sub_level(unittest.TestCase):
     r"""
     Tests the estimation.support._get_sub_level function with the following cases:
-        TBD
+        Attribute
+        Element of list or vector
+        Dictionary key
+        Element of vector within a dictionary
+        Any number of indices
+        Bad names
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.param = _Parameters()
+        self.model = self.param.models[1]
+
+    def test_attribute(self) -> None:
+        self.assertIs(estm.support._get_sub_level(self.param, "config"), self.param.config)
+        self.assertEqual(estm.support._get_sub_level(self.model, "field1"), 200)
+
+    def test_element(self) -> None:
+        self.assertIs(estm.support._get_sub_level(self.param, "models[1]"), self.model)
+        self.assertIs(estm.support._get_sub_level(self.param, "models[-2]"), self.param.models[0])
+        self.assertEqual(estm.support._get_sub_level(self.model, "field2[2]"), 300)
+
+    def test_dictionary(self) -> None:
+        for part in ("field3['a']", 'field3["a"]', "field3[a]"):
+            with self.subTest(part=part):
+                self.assertEqual(estm.support._get_sub_level(self.model, part), 500.0)
+
+    def test_dictionary_element(self) -> None:
+        self.assertEqual(estm.support._get_sub_level(self.model, "field3['b'][1]"), 2.5)
+        self.assertEqual(estm.support._get_sub_level(self.model, "field4['new'][1]"), 444)
+
+    def test_multiple_indices(self) -> None:
+        self.model.field4["matrix"] = [[1, 2, 3], [4, 5, 6]]
+        self.model.field4["nested"] = [{"a": [[7, 8], [9, 10]]}]
+        self.assertEqual(estm.support._get_sub_level(self.model, "field4['matrix'][1]"), [4, 5, 6])
+        self.assertEqual(estm.support._get_sub_level(self.model, "field4['matrix'][1][2]"), 6)
+        self.assertEqual(estm.support._get_sub_level(self.model, "field4['nested'][0]['a'][1][0]"), 9)
+
+    def test_bad_names(self) -> None:
+        for part, error in (
+            ("bad_name", AttributeError),
+            ("bad_name[0]", AttributeError),
+            ("field2[3]", IndexError),
+            ("field3['c']", KeyError),
+            ("field3['b'][3]", IndexError),
+            ("field1[0]", TypeError),
+        ):
+            with self.subTest(part=part), self.assertRaises(error):
+                estm.support._get_sub_level(self.model, part)
 
 
 # %% estimation.support._check_valid_param_name
@@ -181,6 +251,7 @@ class Test_estimation_get_parameter(unittest.TestCase):
     r"""
     Tests the estimation.get_parameter function with the following cases:
         Nominal (covers four cases in one)
+        Bad name
     """
 
     def setUp(self) -> None:
@@ -201,6 +272,11 @@ class Test_estimation_get_parameter(unittest.TestCase):
         values = estm.get_parameter(self.param, self.names)
         np.testing.assert_array_almost_equal(values, self.values)
 
+    def test_bad_name(self) -> None:
+        with self.assertRaises(ValueError) as context:
+            estm.get_parameter(self.param, [*self.names, "param.config.bad_name"])
+        self.assertEqual(str(context.exception), 'Bad name "param.config.bad_name"')
+
 
 # %% estimation.set_parameter
 @unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
@@ -208,6 +284,9 @@ class Test_estimation_set_parameter(unittest.TestCase):
     r"""
     Tests the estimation.set_parameter function with the following cases:
         Nominal (covers four cases in one)
+        Whole dictionary value
+        Any number of indices
+        Bad name
     """
 
     def setUp(self) -> None:
@@ -231,6 +310,29 @@ class Test_estimation_set_parameter(unittest.TestCase):
         estm.set_parameter(self.param, self.names, self.values)
         values = estm.get_parameter(self.param, self.names)
         np.testing.assert_array_almost_equal(values, self.values)
+
+    def test_dictionary(self) -> None:
+        estm.set_parameter(self.param, ["param.models[0].field3['a']"], [-5])
+        self.assertEqual(self.param.models[0].field3["a"], -5)
+        self.assertEqual(self.param.models[1].field3["a"], 500.0)
+
+    def test_multiple_indices(self) -> None:
+        # only the one element should change, and not the rest of its row
+        field = self.param.models[1].field4
+        field["matrix"] = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+        field["nested"] = [{"a": [[7, 8], [9, 10]]}]
+        names = ["param.models[1].field4['matrix'][1][2]", "param.models[1].field4['nested'][0]['a'][1][0]"]
+        self.assertEqual(estm.get_parameter(self.param, names), [6.0, 9])
+        estm.set_parameter(self.param, names, [-6.0, -9])
+        self.assertEqual(estm.get_parameter(self.param, names), [-6.0, -9])
+        np.testing.assert_array_equal(field["matrix"], np.array([[1.0, 2.0, 3.0], [4.0, 5.0, -6.0]]))
+        self.assertEqual(field["nested"], [{"a": [[7, 8], [-9, 10]]}])
+
+    def test_bad_name(self) -> None:
+        with self.assertRaises(ValueError) as context:
+            estm.set_parameter(self.param, ["param.config.bad_name"], [5])
+        self.assertEqual(str(context.exception), 'Bad name "param.config.bad_name"')
+        self.assertFalse(hasattr(self.param.config, "bad_name"))
 
 
 # %% Unit test execution

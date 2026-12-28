@@ -25,6 +25,7 @@
 * Changed the quaternion functions to keep the array ordering (C or Fortran) of their inputs. Mixed orders return C.
 * Fixed `execute` and `execute_wrapper` to use the given `env` values, which were being ignored.
 * Fixed `dcs tests` to use the verbose option with the unittest runner, where it was being ignored.
+* Fixed `get_parameter` and `set_parameter` to use any number of indices. Previously anything past the second one was ignored, so setting one element of a matrix could overwrite the whole row.
 * Fixed `make_categories_plot` with `single_lines=True` to put each channel on its own row, to use the correct window titles, and to apply the time label, display limits, `plot_zero` and `ylims` to every category.
 
 ## August 2025 (by David C. Stauffer)
