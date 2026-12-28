@@ -23,6 +23,8 @@
 * Changed `find_earth_intersect` and `find_earth_intersect_wrapper` to return NaNs when the Earth is behind the given position, instead of a location on the far side of it.
 * Changed the "sofair" algorithm in `ecf2geod` to pass NaNs through to the output, instead of raising an error.
 * Changed the quaternion functions to keep the array ordering (C or Fortran) of their inputs. Mixed orders return C.
+* Fixed `execute` and `execute_wrapper` to use the given `env` values, which were being ignored.
+* Fixed `dcs tests` to use the verbose option with the unittest runner, where it was being ignored.
 * Fixed `make_categories_plot` with `single_lines=True` to put each channel on its own row, to use the correct window titles, and to apply the time label, display limits, `plot_zero` and `ylims` to every category.
 
 ## August 2025 (by David C. Stauffer)

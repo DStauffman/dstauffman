@@ -1149,7 +1149,7 @@ def execute(
     """
     # overlay environment variables
     if env is not None:
-        env = os.environ.copy().update(env)
+        env = os.environ.copy() | env
 
     # create a process to spawn the thread
     popen = subprocess.Popen(  # pylint: disable=consider-using-with  # noqa: S603

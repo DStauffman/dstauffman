@@ -129,7 +129,7 @@ def execute_tests(args: _ArgsRunTests) -> int:
         folder = get_root_dir()
     else:
         folder = Path(library).resolve()
-        if folder not in sys.path:
+        if str(folder) not in sys.path:
             # Note: pytest seems to work without this step?
             sys.path.append(str(folder))
 
@@ -146,7 +146,7 @@ def execute_tests(args: _ArgsRunTests) -> int:
             return ReturnCodes.no_coverage_tool
         # run the unittests using unittest (which is core python)
         test_names = library if library is not None else "dstauffman.tests"
-        return_code = run_unittests(test_names)
+        return_code = run_unittests(test_names, verbose=verbose)
     return return_code
 
 

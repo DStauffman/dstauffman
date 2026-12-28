@@ -10,11 +10,15 @@ Notes
 # %% Imports
 from __future__ import annotations
 
+from contextlib import redirect_stderr
+import io
 import os
+from pathlib import Path
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import call, MagicMock, patch
 
 from slog import capture_output, ReturnCodes
 
@@ -57,10 +61,54 @@ class Test_run_docstrings(unittest.TestCase):
 class Test_run_unittests(unittest.TestCase):
     r"""
     Tests the run_unittests function with the following cases:
-        TBD
+        No Failures
+        With Failures
+        With Errors
+        Verbose
+        Bad Folder
     """
 
-    pass  # TODO: write this
+    def _run(self, assertion: str, *, verbose: bool = False) -> tuple[int, str]:
+        # run a real test file, but clean up what importing it does to this process
+        name = "test_dstauffman_temporary_example"
+        text = f"import unittest\n\nclass Test_example(unittest.TestCase):\n    def test_one(self):\n        {assertion}\n"
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(sys, "path", sys.path.copy()),
+            patch.object(sys, "dont_write_bytecode", True),
+            redirect_stderr(io.StringIO()) as output,
+        ):
+            Path(folder).joinpath(name + ".py").write_text(text, encoding="utf-8")
+            try:
+                return_code = dcs.run_unittests(folder, verbose=verbose)
+            finally:
+                sys.modules.pop(name, None)
+        self.assertIn("Ran 1 test", output.getvalue())
+        return return_code, output.getvalue()
+
+    def test_no_failures(self) -> None:
+        return_code, output = self._run("self.assertTrue(True)")
+        self.assertEqual(return_code, ReturnCodes.clean)
+        self.assertNotIn("test_one", output)
+
+    def test_with_failures(self) -> None:
+        return_code, output = self._run("self.assertTrue(False)")
+        self.assertEqual(return_code, ReturnCodes.test_failures)
+        self.assertIn("FAILED (failures=1)", output)
+
+    def test_with_errors(self) -> None:
+        return_code, output = self._run("raise ValueError('Bad test')")
+        self.assertEqual(return_code, ReturnCodes.test_failures)
+        self.assertIn("FAILED (errors=1)", output)
+
+    def test_verbose(self) -> None:
+        return_code, output = self._run("self.assertTrue(True)", verbose=True)
+        self.assertEqual(return_code, ReturnCodes.clean)
+        self.assertIn("test_one", output)
+
+    def test_bad_folder(self) -> None:
+        with patch.object(sys, "path", sys.path.copy()), self.assertRaises(ImportError):
+            dcs.run_unittests(str(dcs.get_tests_dir() / "nonexistent_folder"))
 
 
 # %% run_pytests
@@ -95,7 +143,7 @@ class Test_run_pytests(unittest.TestCase):
             patch.dict(os.environ),
             patch.dict(sys.modules, {"qtpy": MagicMock(), "qtpy.QtWidgets": widgets}),
             patch("dstauffman.repos._have_display", return_value=display),
-            patch("pytest.main", return_value=exit_code) as mock_main,
+            patch("dstauffman.repos.pytest.main", return_value=exit_code) as mock_main,
         ):
             os.environ.pop("QT_QPA_PLATFORM", None)
             if platform is not None:
@@ -136,10 +184,65 @@ class Test_run_pytests(unittest.TestCase):
 class Test_run_coverage(unittest.TestCase):
     r"""
     Tests the run_coverage function with the following cases:
-        TBD
+        Nominal
+        No report
+        Specified coverage file
+        With Failures
+        No coverage tool
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.folder = dcs.get_tests_dir()
+        # Note: always use a fake coverage tool, as a real one would interfere with measuring the coverage of these tests
+        self.calls = MagicMock()
+        self.calls.run_pytests.return_value = ReturnCodes.clean
+        self.cov = self.calls.Coverage.return_value
+
+    def _run(self, *, have_coverage: bool = True, report: bool = True, cov_file: Path | None = None) -> int:
+        with (
+            patch("dstauffman.repos.HAVE_COVERAGE", have_coverage),
+            patch("dstauffman.repos.Coverage", self.calls.Coverage, create=True),
+            patch("dstauffman.repos.run_pytests", self.calls.run_pytests),
+        ):
+            return dcs.run_coverage(self.folder, report=report, cov_file=cov_file)
+
+    def test_nominal(self) -> None:
+        self.assertEqual(self._run(), ReturnCodes.clean)
+        # the order matters, as the tests must be run while the coverage is being tracked
+        config_file = dcs.get_root_dir().parent / "pyproject.toml"
+        expected = [
+            call.Coverage(data_file=str(self.folder / ".coverage"), config_file=str(config_file)),
+            call.Coverage().start(),
+            call.run_pytests(self.folder),
+            call.Coverage().stop(),
+            call.Coverage().save(),
+            call.Coverage().html_report(directory=str(self.folder / "coverage_html_report")),
+        ]
+        self.assertEqual(self.calls.mock_calls, expected)
+
+    def test_no_report(self) -> None:
+        self.assertEqual(self._run(report=False), ReturnCodes.clean)
+        self.cov.save.assert_called_once_with()
+        self.cov.html_report.assert_not_called()
+
+    def test_cov_file(self) -> None:
+        cov_file = Path("custom.coverage")
+        self._run(cov_file=cov_file)
+        self.assertEqual(self.calls.Coverage.call_args.kwargs["data_file"], str(cov_file.resolve()))
+
+    def test_failures(self) -> None:
+        self.calls.run_pytests.return_value = ReturnCodes.test_failures
+        self.assertEqual(self._run(), ReturnCodes.test_failures)
+        # results are still saved
+        self.cov.save.assert_called_once_with()
+        self.cov.html_report.assert_called_once()
+
+    def test_no_coverage_tool(self) -> None:
+        with capture_output() as ctx:
+            return_code = self._run(have_coverage=False)
+        self.assertEqual(return_code, ReturnCodes.no_coverage_tool)
+        self.assertEqual(ctx.get_output(), "coverage tool is not available, no report was generated.")
+        self.assertEqual(self.calls.mock_calls, [])
 
 
 # %% Unit test execution

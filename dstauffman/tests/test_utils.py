@@ -11,14 +11,18 @@ Notes
 from __future__ import annotations
 
 import copy
+import datetime as dt
 import os
+from pathlib import Path
+import shlex
 import sys
+import tempfile
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 import unittest
 from unittest.mock import MagicMock, patch
 
-from slog import capture_output
+from slog import capture_output, ReturnCodes
 
 import dstauffman as dcs
 
@@ -32,6 +36,8 @@ if dcs.HAVE_SCIPY:
     from scipy.interpolate import interp1d
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from numpy.typing import NDArray
 
     _I = NDArray[np.int_]
@@ -1108,20 +1114,152 @@ class Test_combine_per_year(unittest.TestCase):
 class Test_execute(unittest.TestCase):
     r"""
     Tests the execute function with the following cases:
-        TBD
+        Nominal
+        Error output
+        Folder
+        Bad return code
+        Ignored return codes
+        Environment variables
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.folder = dcs.get_tests_dir()
+
+    def _run(
+        self,
+        code: str,
+        *,
+        ignored_codes: Iterable[int] | None = None,
+        env: dict[str, str] | None = None,
+    ) -> tuple[list[str], int]:
+        # collect the lines that are yielded, and the return code that comes with the end of the iteration
+        gen = dcs.execute([sys.executable, "-c", code], self.folder, ignored_codes=ignored_codes, env=env)
+        lines = []
+        while True:
+            try:
+                lines.append(next(gen))
+            except StopIteration as ee:
+                return lines, ee.value
+
+    def test_nominal(self) -> None:
+        lines, return_code = self._run("print('Line 1'); print('Line 2')")
+        self.assertEqual(lines, ["Line 1\n", "Line 2\n"])
+        self.assertEqual(return_code, ReturnCodes.clean)
+
+    def test_stderr(self) -> None:
+        lines, return_code = self._run("import sys; print('Problem', file=sys.stderr)")
+        self.assertEqual(lines, ["Problem\n"])
+        self.assertEqual(return_code, ReturnCodes.clean)
+
+    def test_folder(self) -> None:
+        lines, _ = self._run("import os; print(os.getcwd())")
+        self.assertEqual(Path(lines[0].rstrip("\n")).resolve(), self.folder.resolve())
+
+    def test_bad_return_code(self) -> None:
+        lines, return_code = self._run("import sys; print('Before'); sys.exit(3)")
+        self.assertEqual(lines, ["Before\n"])
+        self.assertEqual(return_code, ReturnCodes.bad_command)
+
+    def test_ignored_codes(self) -> None:
+        for ignored_codes, expected in (((2, 3), ReturnCodes.clean), ((2, 4), ReturnCodes.bad_command)):
+            with self.subTest(ignored_codes=ignored_codes):
+                _, return_code = self._run("import sys; sys.exit(3)", ignored_codes=ignored_codes)
+                self.assertEqual(return_code, expected)
+
+    def test_env(self) -> None:
+        # the given values should be added to (or replace) the existing ones, without changing this process
+        code = "import os; print(*(os.environ.get(f'DCS_TEST_{x}') for x in 'ABC'))"
+        with patch.dict(os.environ, {"DCS_TEST_A": "old_a", "DCS_TEST_B": "old_b"}):
+            lines, _ = self._run(code, env={"DCS_TEST_B": "new_b", "DCS_TEST_C": "new_c"})
+            self.assertEqual(os.environ["DCS_TEST_B"], "old_b")
+            self.assertNotIn("DCS_TEST_C", os.environ)
+        self.assertEqual(lines, ["old_a new_b new_c\n"])
 
 
 # %% execute_wrapper
 class Test_execute_wrapper(unittest.TestCase):
     r"""
     Tests the execute_wrapper function with the following cases:
-        TBD
+        Dry run (string and list)
+        Command as a list
+        Command as a string
+        Bad command type
+        Bad folder
+        Write to file
+        Append to file
+        Nowhere to put the output
+        Pass through options
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.folder = dcs.get_tests_dir()
+        self.command = [sys.executable, "-c", "print('Line 1'); print('Line 2')"]
+        self.lines = ["Line 1\n", "Line 2\n"]
+
+    def test_dry_run(self) -> None:
+        for command in ("run 'some file'", ["run", "some file"]):
+            with self.subTest(command=command), patch("dstauffman.utils.execute") as mock_execute, capture_output() as ctx:
+                return_code = dcs.execute_wrapper(command, self.folder, dry_run=True)
+            self.assertEqual(return_code, ReturnCodes.clean)
+            self.assertEqual(ctx.get_output(), f'Would execute "run \'some file\'" in "{self.folder}"')
+            mock_execute.assert_not_called()
+
+    def test_list(self) -> None:
+        with capture_output() as ctx:
+            lines = dcs.execute_wrapper(self.command, self.folder)
+        self.assertEqual(lines, self.lines)
+        self.assertEqual(ctx.get_output(), "Line 1\nLine 2")
+
+    def test_string(self) -> None:
+        with capture_output() as ctx:
+            lines = dcs.execute_wrapper(shlex.join(self.command), self.folder)
+        self.assertEqual(lines, self.lines)
+        self.assertEqual(ctx.get_output(), "Line 1\nLine 2")
+
+    def test_bad_command_type(self) -> None:
+        with self.assertRaises(TypeError):
+            dcs.execute_wrapper(("ls", "-l"), self.folder)  # type: ignore[arg-type]
+
+    def test_bad_folder(self) -> None:
+        folder = self.folder / "nonexistent_folder"
+        with patch("dstauffman.utils.execute") as mock_execute, capture_output() as ctx:
+            return_code = dcs.execute_wrapper("ls", folder)
+        self.assertEqual(return_code, ReturnCodes.bad_folder)
+        self.assertEqual(ctx.get_output(), f'Warning: folder "{folder}" doesn\'t exist, so command "ls" was not executed.')
+        mock_execute.assert_not_called()
+
+    def test_filename(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            filename = Path(folder) / "output.txt"
+            filename.write_text("Old\n", encoding="utf-8")
+            with capture_output() as ctx:
+                lines = dcs.execute_wrapper(self.command, self.folder, filename=filename, print_status=False)
+            text = filename.read_text(encoding="utf-8")
+        self.assertEqual(lines, self.lines)
+        self.assertEqual(ctx.get_output(), "")
+        self.assertEqual(text, "Line 1\nLine 2\n")
+
+    def test_append(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            filename = Path(folder) / "output.txt"
+            filename.write_text("Old\n", encoding="utf-8")
+            with capture_output() as ctx:
+                dcs.execute_wrapper(self.command, self.folder, filename=filename, append=True)
+            text = filename.read_text(encoding="utf-8")
+        self.assertEqual(ctx.get_output(), "Line 1\nLine 2")
+        self.assertEqual(text, "Old\nLine 1\nLine 2\n")
+
+    def test_no_output(self) -> None:
+        with patch("dstauffman.utils.execute") as mock_execute, self.assertRaises(AssertionError):
+            dcs.execute_wrapper(self.command, self.folder, print_status=False)
+        mock_execute.assert_not_called()
+
+    def test_options(self) -> None:
+        env = {"DCS_TEST_A": "a"}
+        with patch("dstauffman.utils.execute", return_value=iter(self.lines)) as mock_execute, capture_output():
+            lines = dcs.execute_wrapper("run 'some file'", self.folder, ignored_codes=(2, 3), env=env)
+        self.assertEqual(lines, self.lines)
+        mock_execute.assert_called_once_with(["run", "some file"], self.folder, ignored_codes=(2, 3), env=env)
 
 
 # %% get_env_var
@@ -1221,10 +1359,39 @@ class Test__have_display(unittest.TestCase):
 class Test_is_datetime(unittest.TestCase):
     r"""
     Tests the is_datetime function with the following cases:
-        TBD
+        Python datetime
+        Not datetimes
+        Numpy datetimes
+        Numpy, but not datetimes
     """
 
-    pass  # TODO: write this
+    def test_datetime(self) -> None:
+        self.assertTrue(dcs.is_datetime(dt.datetime(2020, 5, 1, 12, 30, 0)))
+        self.assertTrue(dcs.is_datetime(dt.datetime(2020, 5, 1, tzinfo=dt.UTC)))
+
+    def test_not_datetime(self) -> None:
+        for value in (None, 0, 0.5, nan, "2020-05-01", [0.0, 1.0], dt.timedelta(days=1)):
+            with self.subTest(value=value):
+                self.assertFalse(dcs.is_datetime(value))  # type: ignore[arg-type]
+
+    @unittest.skipIf(not dcs.HAVE_NUMPY, "Skipping due to missing numpy dependency.")
+    def test_numpy_datetime(self) -> None:
+        date = np.datetime64("2020-05-01T12:30:00", "ns")
+        for value in (
+            date,
+            np.datetime64("2020-05-01", "D"),
+            np.datetime64("NaT", "ns"),
+            np.array([date, date]),
+            np.array(date),
+        ):
+            with self.subTest(value=value):
+                self.assertTrue(dcs.is_datetime(value))
+
+    @unittest.skipIf(not dcs.HAVE_NUMPY, "Skipping due to missing numpy dependency.")
+    def test_numpy_not_datetime(self) -> None:
+        for value in (np.float64(0.5), np.array([1, 2, 3]), np.array([0.0, np.nan]), np.timedelta64(1, "s")):
+            with self.subTest(value=value):
+                self.assertFalse(dcs.is_datetime(value))
 
 
 # %% intersect
