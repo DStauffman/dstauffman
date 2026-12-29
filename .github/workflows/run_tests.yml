@@ -276,6 +276,14 @@ jobs:
         coverage xml --rcfile $PYPROJECT_TOML
         coverage json --rcfile $PYPROJECT_TOML
 
+    - name: Show the coverage summary
+      working-directory: ${{ env.DCS_ROOT_DIR }}
+      run: |
+        source $VENV_ROOT_DIR/static/bin/activate
+        export COVERAGE_FILE=$DCS_SHELL_DIR/.coverage
+        echo "## Code coverage" >> $GITHUB_STEP_SUMMARY
+        coverage report --rcfile $PYPROJECT_TOML --format=markdown --include="*/dstauffman_repo/*" >> $GITHUB_STEP_SUMMARY
+
     - name: Upload the coverage reports
       uses: actions/upload-artifact@v7
       with:
