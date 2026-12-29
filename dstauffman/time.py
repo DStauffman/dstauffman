@@ -771,27 +771,42 @@ def convert_duration_to_np(date_time: dt.timedelta, /, units: str = NP_DATETIME_
 
 
 # %% Functions - convert_num_dt_to_np
-def convert_num_dt_to_np(date_time: float, /, units: str = "sec", np_units: str = NP_TIMEDELTA_FORM) -> np.timedelta64:
+@overload
+def convert_num_dt_to_np(date_time: float, /, units: str = ..., np_units: str = ...) -> np.timedelta64: ...
+@overload
+def convert_num_dt_to_np(date_time: _I | _N, /, units: str = ..., np_units: str = ...) -> _TD: ...
+def convert_num_dt_to_np(
+    date_time: float | _I | _N, /, units: str = "sec", np_units: str = NP_TIMEDELTA_FORM
+) -> np.timedelta64 | _TD:
     r"""
-    Convenience wrapper to convert a number of seconds to a numpy.timedelta64 with the desired units.
+    Converts a numeric duration, in seconds by default, to a numpy.timedelta64 with the desired units.
 
     Parameters
     ----------
-    date_time: numpy.ndarray of float
-        time duration [sec]
-    units : str, optional
-        Units to use within numpy.datetime64
-    np_units : str, option
-        Optional units to convert the numpy.datetime64 to at the end
+    date_time : int or float or ndarray
+        Time duration in the given units
+    units : str, optional, default is "sec"
+        Units of the input, as a numpy abbreviation or from {"year", "month", "week", "day", "hour", "hr", "minute", "min",
+        "second", "sec"}
+    np_units : str, optional, default is "timedelta64[ns]"
+        Type to use for the output
 
     Returns
     -------
-    np.timedelta64
+    np.timedelta64 or ndarray of np.timedelta64
         Time duration as np.timedelta64 equivalent
+
+    Raises
+    ------
+    ValueError
+        If given a fraction of a month or year, as they don't have a fixed length
 
     Notes
     -----
+    #.  Any fractional part is rounded to the nearest nanosecond.
+    #.  NaNs and infinities are returned as NaTs.
     #.  Written by David C. Stauffer in October 2020.
+    #.  Updated by David C. Stauffer in December 2026 to work with floats and arrays.
 
     Examples
     --------
@@ -800,9 +815,27 @@ def convert_num_dt_to_np(date_time: float, /, units: str = "sec", np_units: str 
     >>> print(convert_num_dt_to_np(date_time))
     5400000000000 nanoseconds
 
+    >>> print(convert_num_dt_to_np(1.5, units="min", np_units="timedelta64[s]"))
+    90 seconds
+
     """
     units = _NP_MAP.get(units, units)
-    return np.timedelta64(date_time, units).astype(np_units)  # type: ignore[call-overload, no-any-return]
+    value = np.asanyarray(date_time)
+    # integers can be converted directly, where the empty index converts zero dimensional arrays back to scalars
+    if np.issubdtype(value.dtype, np.integer):
+        return value.astype(np.int64).astype(f"timedelta64[{units}]").astype(np_units)[()]
+    # convert the whole and fractional parts separately, as numpy only allows integers
+    is_num = np.isfinite(value)
+    value = np.where(is_num, value, 0.0)
+    whole = np.floor(value)
+    fraction = value - whole
+    out = whole.astype(np.int64).astype(f"timedelta64[{units}]").astype(np_units)
+    if np.any(fraction):
+        if units in {"M", "Y"}:
+            raise ValueError("Fractions of a month or year are not allowed, as they don't have a fixed length.")
+        ns_per_unit = np.timedelta64(1, units) / np.timedelta64(1, "ns")  # type: ignore[call-overload]
+        out = out + np.round(fraction * ns_per_unit).astype("timedelta64[ns]").astype(np_units)
+    return np.where(is_num, out, np.timedelta64("NaT", "ns").astype(np_units))[()]
 
 
 # %% Functions - get_delta_time_str
@@ -833,6 +866,7 @@ def get_delta_time_str(
     -----
     #.  Written by David C. Stauffer in May 2021.
     #.  This function would be completely superfluous if datetime.timedelta had a strftime method.
+    #.  Any whole days are intentionally dropped, so a duration of 25 hours is displayed as one hour.
 
     Examples
     --------
@@ -842,6 +876,10 @@ def get_delta_time_str(
     >>> final_time = start_time + dt.timedelta(seconds=5, microseconds=10000)
     >>> print(get_delta_time_str(start_time, final_time))
     00:00:05
+
+    Whole days are not included
+    >>> print(get_delta_time_str(dt.timedelta(days=1, hours=1)))
+    01:00:00
 
     """
     if isinstance(start_time, dt.timedelta):

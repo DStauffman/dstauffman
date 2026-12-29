@@ -44,6 +44,7 @@
 * Fixed `round_datetime` to include the fractional seconds when rounding to an odd number of seconds, where 0.75 seconds was rounded down (issue 16). It also now works with time zones and fractional intervals.
 * Fixed `round_np_datetime` when the time delta is an odd number, where it could round up too early, skip a step or raise an error, and to pass NaTs through to the output. This also fixes NaTs in `floor_np_datetime`.
 * Fixed `round_time` to use the units of `t_round` for numeric times, instead of assuming it was in nanoseconds.
+* Fixed `convert_num_dt_to_np` to work with floats and arrays, as documented. Previously it only worked with a single integer.
 * Corrected docstrings that didn't match the code, such as wrong descriptions, array sizes, units, default values and options that didn't exist.
 * Filled in the missing parameters, returns, raises, attributes and examples in the docstrings, and replaced the examples that didn't show any results.
 

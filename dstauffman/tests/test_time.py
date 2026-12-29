@@ -616,6 +616,10 @@ class Test_convert_num_dt_to_np(unittest.TestCase):
         Nominal
         Built-in numpy units
         Map conversions
+        Floats
+        Arrays
+        NaNs and infinities
+        Months and years
     """
 
     def test_nominal(self) -> None:
@@ -649,6 +653,48 @@ class Test_convert_num_dt_to_np(unittest.TestCase):
             out = dcs.convert_num_dt_to_np(delta_time, units=key)
             exp = np.timedelta64(90, value).astype(dcs.NP_TIMEDELTA_FORM)  # type: ignore[call-overload]
             self.assertEqual(out, exp)
+
+    def test_floats(self) -> None:
+        cases = [(2.0, "sec", 2 * 10**9), (1.5, "sec", 1500000000), (-1.5, "sec", -1500000000), (0.1, "sec", 10**8)]
+        cases += [(1.5, "min", 90 * 10**9), (0.25, "day", 21600 * 10**9), (1e9 + 0.5, "sec", 10**18 + 5 * 10**8)]
+        cases += [(1.4e-9, "sec", 1), (1.6e-9, "sec", 2), (0.5, "ms", 500000)]
+        for value, units, exp in cases:
+            for func in (float, np.float64):
+                with self.subTest(value=value, units=units, func=func):
+                    out = dcs.convert_num_dt_to_np(func(value), units=units)
+                    self.assertIsInstance(out, np.timedelta64)
+                    self.assertEqual(out, np.timedelta64(exp, "ns"))
+
+    def test_np_units(self) -> None:
+        out = dcs.convert_num_dt_to_np(1.5, units="min", np_units="timedelta64[s]")
+        self.assertEqual(out.dtype, np.dtype("timedelta64[s]"))
+        self.assertEqual(out, np.timedelta64(90, "s"))
+
+    def test_arrays(self) -> None:
+        for shape in ((4,), (2, 2)):
+            with self.subTest(shape=shape):
+                exp = np.array([0, 1, -2, 60]).reshape(shape)
+                out = dcs.convert_num_dt_to_np(exp)
+                np.testing.assert_array_equal(out, (10**9 * exp).astype("timedelta64[ns]"))
+                out = dcs.convert_num_dt_to_np(exp / 4)
+                np.testing.assert_array_equal(out, (250000000 * exp).astype("timedelta64[ns]"))
+        self.assertEqual(dcs.convert_num_dt_to_np(np.array([])).shape, (0,))
+
+    def test_nans(self) -> None:
+        for value in (np.nan, np.inf, -np.inf):
+            out = dcs.convert_num_dt_to_np(value)
+            self.assertIsInstance(out, np.timedelta64)
+            self.assertTrue(np.isnat(out))
+        out2 = dcs.convert_num_dt_to_np(np.array([1.5, np.nan]))
+        np.testing.assert_array_equal(out2, np.array([1500000000, "NaT"], dtype="timedelta64[ns]"))
+
+    def test_months_and_years(self) -> None:
+        for units in ("month", "year", "M", "Y"):
+            with self.subTest(units=units):
+                self.assertEqual(dcs.convert_num_dt_to_np(2.0, units=units), dcs.convert_num_dt_to_np(2, units=units))
+                with self.assertRaises(ValueError) as context:
+                    dcs.convert_num_dt_to_np(1.5, units=units)
+                self.assertIn("Fractions of a month or year are not allowed", str(context.exception))
 
 
 # %% get_delta_time_str
