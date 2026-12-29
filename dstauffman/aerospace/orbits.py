@@ -170,7 +170,7 @@ class Elements(Frozen):
         return elements
 
     def combine(self, elements2: Elements, /, *, inplace: bool = False) -> Elements:
-        r"""Combines two KfInnov structures together."""
+        r"""Combines two Elements structures together."""
         # allow an empty structure to be passed through
         if np.size(self.a) == 0:
             if inplace:
@@ -226,7 +226,7 @@ def _zero_divide(x: _FN, y: _FN) -> _N:
 
 # %% Functions - _inf_divide
 def _inf_divide(x: _FN, y: _FN) -> _N:
-    """Divde two values, but return positive infinity when the denominator is zero."""
+    """Divide two values, but return positive infinity when the denominator is zero."""
     return np.divide(x, y, where=y != 0, out=np.full_like(y, np.inf))  # type: ignore[no-any-return]
 
 

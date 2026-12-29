@@ -246,25 +246,29 @@ def get_prn_bits(sat: int) -> tuple[int, int]:
 
 
 # %% Functions - correlate_prn
-def correlate_prn(prn1: _I, prn2: _I, shift: int | _I, form: Literal["zero-one", "one-one"]) -> _N:
+@overload
+def correlate_prn(prn1: _I, prn2: _I, shift: int, form: Literal["zero-one", "one-one"]) -> np.floating: ...
+@overload
+def correlate_prn(prn1: _I, prn2: _I, shift: _I, form: Literal["zero-one", "one-one"]) -> _N: ...
+def correlate_prn(prn1: _I, prn2: _I, shift: int | _I, form: Literal["zero-one", "one-one"]) -> np.floating | _N:
     r"""
     Correlates two PRN codes with an optional shift.
 
     Parameters
     ----------
-    prn1  : class numpy.random.Generator
-        psuedo-random number stream 1
-    prn2  : class numpy.random.Generator
-        psuedo-random number stream 2
-    shift : int
-        bit shift between codes
+    prn1  : (N, ) ndarray of int
+        pseudo-random number stream 1
+    prn2  : (N, ) ndarray of int
+        pseudo-random number stream 2
+    shift : int or (M, ) ndarray of int
+        bit shift(s) between codes
     form  : str, from {"zero-one", "one-one"}
-        Whether using values of 0 to 1, or 1 to -1
+        Whether the PRNs use values of (0, 1) or of (1, -1)
 
     Returns
     -------
-    cor   : float
-        correlation between two given PRNs
+    cor   : float or (M, ) ndarray of float
+        correlation between two given PRNs for each shift
 
     See Also
     --------
@@ -299,18 +303,18 @@ def correlate_prn(prn1: _I, prn2: _I, shift: int | _I, form: Literal["zero-one",
         _assert_never(form)
     shift = np.asanyarray(shift)
 
-    cor = np.zeros(shift.shape)
+    cor = np.zeros(shift.size)
     # loop through different shift values
-    for i in range(shift.size):
+    for i, this_shift in enumerate(shift.flat):
         # shift prn2
-        prn2s = bsr(prn2, shift[i])
+        prn2s = bsr(prn2, int(this_shift))
 
         # initialize output
         temp = np.sum(prn1 * prn2s)
 
         # scale correlation by number of samples
         cor[i] = temp / 1023
-    return cor
+    return cor if shift.ndim > 0 else cor[0]
 
 
 # %% Functions - generate_prn
@@ -328,7 +332,7 @@ def generate_prn(sat: int, length: int = 1023) -> _I:
     Returns
     -------
     prn : (N, ) ndarray
-        psuedo-random number for specified satellite
+        pseudo-random number for specified satellite
 
     See Also
     --------
@@ -394,8 +398,8 @@ def gps_to_datetime(
     r"""
     Converts a GPS week and time to a Python datetime.
 
-    Calculates the gps date based on the elasped number of weeks using the
-    built-in MATLAB datenum abilities, then applies the time in seconds.
+    Calculates the gps date based on the elapsed number of weeks using the
+    built-in datetime abilities, then applies the time in seconds.
 
     Parameters
     ----------
@@ -408,12 +412,12 @@ def gps_to_datetime(
 
     Returns
     -------
-    date_out : class datetime.datetime
-        UTC date
+    date_gps : class datetime.datetime, or list of them, or numpy.datetime64 if `form` == "numpy"
+        GPS date, which doesn't include any leap seconds
 
     See Also
     --------
-    datetime.datetime
+    datetime.datetime, dstauffman.aerospace.gps_to_utc_datetime
 
     Notes
     -----
@@ -556,7 +560,7 @@ def gps_to_utc_datetime(
     r"""
     Converts a GPS week and time to UTC time as a datetime.
 
-    Calculates the gps date based on the elasped number of weeks using the
+    Calculates the gps date based on the elapsed number of weeks using the
     built-in datetime abilities, then applies the time in seconds,
     then applies the GPS offset and returns the answer as a datetime or numpy.datetime64.
 

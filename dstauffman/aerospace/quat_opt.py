@@ -44,13 +44,13 @@ def qrot_single(axis: int, angle: float) -> _Q:
             (1) for x-axis
             (2) for y-axis
             (3) for z-axis
-    angle : array_like
+    angle : float
         angle of rotation in radians
 
     Returns
     -------
-    quat : ndarray, (4,) or (4, N)
-        quaternion representing the given rotations
+    quat : ndarray, (4,)
+        quaternion representing the given rotation
 
     Notes
     -----
@@ -106,7 +106,7 @@ def quat_from_axis_angle_single(axis: _V, angle: float) -> _Q:
 
     References
     ----------
-    #.  A quaternion is given by [x*s, y*s, z*s, c] where c = cos(theta/2) and sin=(theta/2)
+    #.  A quaternion is given by [x*s, y*s, z*s, c] where c = cos(theta/2) and s = sin(theta/2)
         See: https://en.wikipedia.org/wiki/Quaternions_and_spatial_rotation
 
     Examples
@@ -152,7 +152,7 @@ def quat_from_rotation_vector_single(rv: _V) -> _Q:
 
     References
     ----------
-    #.  A quaternion is given by [x*s, y*s, z*s, c] where c = cos(theta/2) and sin=(theta/2)
+    #.  A quaternion is given by [x*s, y*s, z*s, c] where c = cos(theta/2) and s = sin(theta/2)
         See: https://en.wikipedia.org/wiki/Quaternions_and_spatial_rotation
 
     Examples
@@ -187,7 +187,7 @@ def quat_angle_diff_single(quat1: _Q, quat2: _Q) -> _Q:
     It then uses the delta quaternion to generate both a total angular difference, and an
     angular difference expressed in X, Y, Z components based on the axis of rotation,
     expressed in the original frame of the quat1 input quaternion.  This function uses full
-    trignometric functions instead of any small angle approximations.
+    trigonometric functions instead of any small angle approximations.
 
     Parameters
     ----------
@@ -213,7 +213,6 @@ def quat_angle_diff_single(quat1: _Q, quat2: _Q) -> _Q:
 
     Notes
     -----
-    #.  Additional keyword arguments are passed on to quat_assertions function.
     #.  Adapted from GARSE by David C. Stauffer in April 2015.
     #.  Split into compiled single version by David C. Stauffer in October 2024.
 
@@ -267,20 +266,20 @@ def quat_angle_diff_single(quat1: _Q, quat2: _Q) -> _Q:
 @ncjit
 def quat_interp_single(time: _N, quat: _Q, ti: _N) -> _Q:
     r"""
-    Interpolate quaternions from a monotonic time series of quaternions.
+    Interpolate between two quaternions to a single desired time.
 
     Parameters
     ----------
-    time : ndarray, (A, )
-        monotonically increasing time series [sec]
-    quat : ndarray, (4, A)
-        quaternion series
-    ti : ndarray (B, )
-        desired time of interpolation, also monotonically increasing [sec]
+    time : ndarray, (2, )
+        monotonically increasing times that bound the desired time [sec]
+    quat : ndarray, (4, 2)
+        quaternions at each of the two times
+    ti : float
+        desired time of interpolation [sec]
 
     Returns
     -------
-    qout : ndarray (4, B)
+    qout : ndarray (4, )
         interpolated quaternion at ti
 
     Notes
@@ -334,7 +333,7 @@ def quat_interp_single(time: _N, quat: _Q, ti: _N) -> _Q:
 @ncjit
 def quat_inv_single(q1: _Q, inplace: bool = False) -> _Q:
     r"""
-    Return the inverse of a normalized quaternions.
+    Return the inverse of a normalized quaternion.
 
     Parameters
     ----------
@@ -381,16 +380,16 @@ def quat_mult_single(a: _Q, b: _Q, inplace: bool = False) -> _Q:
 
     Parameters
     ----------
-    a : ndarray, (4,) or (4, N)
+    a : ndarray, (4,)
         input quaternion one
-    b : ndarray, (4,) or (4, N)
+    b : ndarray, (4,)
         input quaternion two
     inplace : bool, optional, default is False
         Whether to modify the input in-place
 
     Returns
     -------
-    c : ndarray, (4,) or (4, N)
+    c : ndarray, (4,)
         result of quaternion multiplication
 
     See Also
@@ -400,13 +399,8 @@ def quat_mult_single(a: _Q, b: _Q, inplace: bool = False) -> _Q:
 
     Notes
     -----
-    #.  Additional keyword arguments are passed on to quat_assertions function.
     #.  Adapted from GARSE by David C. Stauffer in April 2015.
-    #.  Each of (a, b) may be either a single quaternion (4,) or an array of quaternions (4, N).
-        If `a` and `b` are both single quaternions, then return b*a. If either (but not both) is
-        an array of quaternions, then return the product of the single quaternion times each element
-        of the array. If both are rows of quaternions, multiply corresponding columns.
-        `c` will have size (4,) in the first case, and (4, N) in the other cases.
+    #.  Returns b*a for two single quaternions. Use quat_mult for arrays of quaternions.
     #.  The quaternions `a` and `b` describe successive reference frame changes, i.e., a is
         expressed in the coordinate system resulting from b, not in the original coordinate system.
         In Don Reid's tutorial, this is called the R- version.
@@ -442,18 +436,18 @@ def quat_mult_single(a: _Q, b: _Q, inplace: bool = False) -> _Q:
 @ncjit
 def quat_norm_single(x: _Q, inplace: bool = False) -> _Q:
     r"""
-    Normalize each column of the input matrix.
+    Normalize a single quaternion.
 
     Parameters
     ----------
-    x : ndarray
+    x : ndarray, (4,)
         input quaternion
     inplace : bool, optional, default is False
         Whether to modify the input in-place
 
     Returns
     -------
-    ndarray
+    ndarray, (4,)
         normalized quaternion
 
     See Also
@@ -462,7 +456,6 @@ def quat_norm_single(x: _Q, inplace: bool = False) -> _Q:
 
     Notes
     -----
-    #.  Additional keyword arguments are passed on to quat_assertions function.
     #.  Adapted from GARSE by David C. Stauffer in April 2015.
 
     Examples
@@ -572,21 +565,21 @@ def quat_prop_single(quat: _Q, delta_ang: _V, use_approx: bool = False, inplace:
 @ncjit
 def quat_times_vector_single(quat: _Q, v: _V, inplace: bool = False) -> _Q:
     r"""
-    Multiply quaternion(s) against vector(s).
+    Multiply a single quaternion against a single vector.
 
     Parameters
     ----------
-    quat : ndarray, (4,) or (4, N)
-        quaternion(s)
-    v : ndarray, (3,) or (3, N)
-        input vector(s)
+    quat : ndarray, (4,)
+        quaternion
+    v : ndarray, (3,)
+        input vector
     inplace : bool, optional, default is False
         Whether to modify the input in-place
 
     Returns
     -------
-    vec : ndarray, (3,) or (3, N)
-        product vector(s)
+    vec : ndarray, (3,)
+        product vector
 
     See Also
     --------
@@ -595,7 +588,7 @@ def quat_times_vector_single(quat: _Q, v: _V, inplace: bool = False) -> _Q:
     Notes
     -----
     #.  Adapted from GARSE by David C. Stauffer in April 2015.
-    #.  This function will broadcast a single vector or quaternion to the other dimension
+    #.  Use quat_times_vector for arrays of quaternions or vectors.
     #.  The inputs must be floats.  Integers raise a TypingError when numba is installed.
 
     References

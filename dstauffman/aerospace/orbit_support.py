@@ -524,7 +524,7 @@ def sez_2_ijk(sez: _N, geo_loc: _N, time_jd: _N) -> _N:
 
 # %% Functions - rv_aer_2_ijk
 def rv_aer_2_ijk(r_aer: _N, v_aer: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N]:
-    r"""Converts position and velocity from Az/El/range to IJK cartesion."""
+    r"""Converts position and velocity from Az/El/range to IJK cartesian."""
     # transform to SEZ frame
     r_sez, v_sez = rv_aer_2_sez(r_aer, v_aer)
     # transform to IJK frame
@@ -534,7 +534,7 @@ def rv_aer_2_ijk(r_aer: _N, v_aer: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N
 
 # %% Functions - rv_aer_2_sez
 def rv_aer_2_sez(r_aer: _N, v_aer: _N) -> tuple[_N, _N]:
-    r"""Converts position and velocity from Az/El/range to SEZ cartesion."""
+    r"""Converts position and velocity from Az/El/range to SEZ cartesian."""
     # tranform position vector
     r_sez = aer_2_sez(r_aer)
 
@@ -559,7 +559,7 @@ def rv_aer_2_sez(r_aer: _N, v_aer: _N) -> tuple[_N, _N]:
 
 # %% Functions - rv_ijk_2_aer
 def rv_ijk_2_aer(r_ijk: _N, v_ijk: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N]:
-    r"""Converts position and velocity IJK cartesion to Az/El/range."""
+    r"""Converts position and velocity IJK cartesian to Az/El/range."""
     # transform from IJK frame to SEZ frame
     r_sez, v_sez = rv_ijk_2_sez(r_ijk, v_ijk, geo_loc, time_jd)
     # transform from SEZ frame to AER frame
@@ -582,7 +582,7 @@ def rv_ijk_2_sez(r_ijk: _N, v_ijk: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N
 # %% Functions - rv_sez_2_aer
 def rv_sez_2_aer(r_sez: _N, v_sez: _N) -> tuple[_N, _N]:
     r"""
-    Converts position and velocity SEZ cartesion to Az/El/range.
+    Converts position and velocity SEZ cartesian to Az/El/range.
 
     Notes
     -----
@@ -607,7 +607,7 @@ def rv_sez_2_aer(r_sez: _N, v_sez: _N) -> tuple[_N, _N]:
 
 # %% Functions - rv_sez_2_ijk
 def rv_sez_2_ijk(r_sez: _N, v_sez: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N]:
-    r"""Converts position and velocity SEZ to IJK cartesion."""
+    r"""Converts position and velocity SEZ to IJK cartesian."""
     # transform position from SEZ to IJK frame
     r_ijk = sez_2_ijk(r_sez, geo_loc, time_jd)
     # express SEZ velocity in IJK frame
@@ -840,7 +840,7 @@ def get_moon_radec_approx(time_jd: _FN) -> tuple[np.floating, np.floating] | tup
     Approximates the right ascension and declination angles to the Moon for the given julian time.
 
     Between 1900-2100, errors will rarely exceed 0.2 Earth radii in distance, 0.3 degrees in right
-    acsension, and 0.2 degrees in declination.
+    ascension, and 0.2 degrees in declination.
 
     Parameters
     ----------
@@ -925,7 +925,7 @@ def get_moon_distance(time_jd: _FN) -> np.floating | _N:
     Returns
     -------
     numpy.ndarray
-        Distance to the Earth in EU
+        Distance to the Moon in EU (Earth radii)
 
     Notes
     -----
@@ -983,7 +983,7 @@ def beta_from_oe(raan: _FN, inclination: _FN, time_jd: _FN) -> np.floating | _N:
 
     Returns
     -------
-    np.ndarry
+    np.ndarray
         Beta angle
 
     Notes
@@ -1022,7 +1022,7 @@ def eclipse_fraction(altitude: _N, beta: float) -> _N: ...
 def eclipse_fraction(altitude: _N, beta: _N) -> _N: ...
 def eclipse_fraction(altitude: _FN, beta: _FN) -> np.floating | _N:
     r"""
-    Gets the faction of the orbit period for which the satellite is in umbra.
+    Gets the fraction of the orbit period for which the satellite is in umbra.
 
     Parameters
     ----------

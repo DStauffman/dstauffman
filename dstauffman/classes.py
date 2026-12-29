@@ -222,11 +222,11 @@ def load_hdf5[T](
 ) -> tuple[type[Any], dict[str, Any]]: ...
 @overload
 def load_hdf5[T](cls: None, filename: Path | None, return_meta: Literal[True]) -> tuple[type[Any], dict[str, Any]]: ...
-def load_hdf5[T](  # type: ignore[misc]
+def load_hdf5[T](
     cls: type[T] | dict[str, None] | list[str] | set[str] | tuple[str, ...] | None,
     filename: Path | None = None,
     return_meta: bool = False,
-) -> T | type[Any] | tuple[T, dict[str, Any]] | tuple[type[Any] | dict[str, Any]]:
+) -> T | type[Any] | tuple[T, dict[str, Any]] | tuple[type[Any], dict[str, Any]]:
     r"""
     Load the object from disk.
 
@@ -563,11 +563,11 @@ def chop_time(
     ti : float, optional
         Time to start from, inclusive
     tf : float, optional
-        Time to end at, inclusize
+        Time to end at, inclusive
     inclusive : bool, optional, default is False
         Whether to inclusively count both endpoints (overrules left and right)
     mask : (N,) ndarray of bool, optional
-        A mask to preapply to the results
+        A mask to pre-apply to the results
     precision : int or float, optional, default is zero
         A precision to apply to the comparisons
     left : bool, optional, default is True
@@ -679,7 +679,7 @@ class Frozen:
     r"""
     Frozen class that doesn't allow new attributes.
 
-    Subclasses of Frozen are frozen, i.e. it is impossibile to add new attributes to them or their
+    Subclasses of Frozen are frozen, i.e. it is impossible to add new attributes to them or their
     instances.
 
     """

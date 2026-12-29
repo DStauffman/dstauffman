@@ -511,7 +511,7 @@ def find_last(x: _B, /) -> int:
     Returns
     -------
     int
-        Location of last true value, returns ? if not found
+        Location of last true value, returns -1 if not found
 
     See Also
     --------
@@ -589,7 +589,7 @@ def postpend(vec: _I, new: int) -> _I: ...
 def postpend(vec: _N, new: float) -> _N: ...
 def postpend(vec: _B | _I | _N, new: bool | float) -> _B | _I | _N:
     r"""
-    Add a value to the beginning of an array.
+    Add a value to the end of an array.
 
     Parameters
     ----------

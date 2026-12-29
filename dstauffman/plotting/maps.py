@@ -127,12 +127,12 @@ def plot_map(
         Additional Latitude track to plot, optional [rad]
     lon : (N, )
         Additional Longitude track to plot, optional [rad]
-    title : str, optional, default is "Orbit"
+    title : str, optional, default is "Ground Track"
         Title to put on the plot
     units : str, optional, default is "deg", from {"deg", "rad"}
         Units for map data
     latlon_units : str, optional, default is "rad", from {"deg", "rad"}
-        Units for lattitude and longitude inputs
+        Units for latitude and longitude inputs
     opts : class Opts
         Plotting options
     xy_events : iterable of tuple[float, float], optional
@@ -164,7 +164,7 @@ def plot_map(
 
     Returns
     -------
-    fig : matplot.figure.Figure
+    fig : matplotlib.figure.Figure
         Map figure
 
     Examples
@@ -349,7 +349,7 @@ def plot_map_3d(
     units : str, optional, default is "deg", from {"deg", "rad"}
         Units for map data
     latlon_units : str, optional, default is "rad", from {"deg", "rad"}
-        Units for lattitude and longitude inputs
+        Units for latitude and longitude inputs
     earth_units : str, optional, default is "m"
         Units for altitude
     opts : class Opts
@@ -383,7 +383,7 @@ def plot_map_3d(
 
     Returns
     -------
-    fig : matplot.figure.Figure
+    fig : matplotlib.figure.Figure
         Map figure
 
     Notes

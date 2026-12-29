@@ -1,5 +1,5 @@
 r"""
-Parser used to parse all commands from the terminal and pass to the revelant command functions.
+Parser used to parse all commands from the terminal and pass to the relevant command functions.
 
 Notes
 -----

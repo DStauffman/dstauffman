@@ -175,7 +175,7 @@ def round_datetime(date_time: dt.datetime | None = None, /, round_to_sec: int = 
     # set default for date_time
     if date_time is None:
         date_time = dt.datetime.now()
-    # get the current elasped time in seconds
+    # get the current elapsed time in seconds
     seconds = (date_time - date_time.min).seconds
     # round to the nearest whole second
     rounding: float

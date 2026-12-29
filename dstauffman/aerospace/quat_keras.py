@@ -62,7 +62,7 @@ def qrot_keras(axis: int, angle: float) -> _Q:
 
 # %% Functions - quat_inv_keras
 def quat_inv_keras(quats: _Q) -> _Q:
-    r"""Return the inverse of a normalized quaternions."""
+    r"""Return the inverse of normalized quaternions."""
     return ops.stack([-quats[..., 0], -quats[..., 1], -quats[..., 2], quats[..., 3]], axis=ops.ndim(quats) - 1)  # type: ignore[no-any-return]
 
 

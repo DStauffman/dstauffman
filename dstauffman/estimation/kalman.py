@@ -45,9 +45,9 @@ def calculate_kalman_gain(
     ----------
     P : (N, N) ndarray
         Covariance Matrix
-    H : (A, B) ndarray
+    H : (A, N) ndarray
         Measurement Update Matrix
-    R : () ndarray
+    R : (A, A) ndarray
         Measurement Noise Matrix
     use_inverse : bool, optional, default is False
         Whether to explicitly calculate the inverse or not
@@ -56,10 +56,10 @@ def calculate_kalman_gain(
 
     Returns
     -------
-    K : (N, ) ndarray
+    K : (N, A) ndarray
         Kalman Gain Matrix
-    Pz : (N, N) ndarray
-        Innovation Covariance Matrix
+    Pz : (A, A) ndarray
+        Innovation Covariance Matrix, only returned if return_innov_cov is True
 
     Notes
     -----
@@ -101,17 +101,17 @@ def calculate_prediction(H: _M, state: _N, const: _N | None = None) -> _N:
 
     Parameters
     ----------
-    H : (A, B) ndarray
+    H : (A, N) ndarray
         Measurement Update matrix
-    state : (A, ) ndarray
+    state : (N, ) ndarray
         State vector
-    const : (A, ) ndarray, optional
+    const : (N, ) ndarray, optional
         Constant state vector offsets
 
     Returns
     -------
     (A, ) ndarray
-        Delta state vector
+        Predicted measurement vector
 
     Notes
     -----
@@ -219,7 +219,7 @@ def calculate_delta_state(K: _M, z: _N) -> _N:
 
     Parameters
     ----------
-    K : (A, B) ndarray
+    K : (N, A) ndarray
         Kalman Gain Matrix
     z : (A, ) ndarray
         Kalman Filter innovation
@@ -308,7 +308,7 @@ def update_covariance(P: _M, K: _M, H: _M, *, inplace: bool = True) -> _M:
     ----------
     P : (N, N) ndarray
         Covariance Matrix
-    K : (N, ) ndarray
+    K : (N, A) ndarray
         Kalman Gain Matrix
     H : (A, N) ndarray
         Measurement Update Matrix
@@ -347,7 +347,7 @@ def update_covariance(P: _M, K: _M, H: _M, *, inplace: bool = True) -> _M:
 
 @ncjit
 def update_covariance_opt(P: _M, K: _M, H: _M) -> None:
-    r"""Propagate the covariance in time, in a way optimized for use with numba."""
+    r"""Update the covariance for a given measurement, in a way optimized for use with numba."""
     P[:] = (np.eye(P.shape[0], P.shape[1]) - K @ H) @ P
 
 

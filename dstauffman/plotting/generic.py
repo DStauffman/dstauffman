@@ -720,10 +720,10 @@ def make_difference_plot(  # noqa: C901
 
     Returns
     -------
-    fig : class matplotlib.Figure
-        figure handle
+    figs : list of class matplotlib.figure.Figure
+        figure handles
     err : dict
-        Differences
+        Differences, only returned if return_err is True
 
     Notes
     -----
@@ -1206,10 +1206,10 @@ def make_quaternion_plot(
 
     Returns
     -------
-    fig : class matplotlib.Figure
-        figure handle
+    figs : list of class matplotlib.figure.Figure
+        figure handles
     err : dict
-        Differences
+        Differences, only returned if return_err is True
 
     Notes
     -----
@@ -1568,11 +1568,6 @@ def make_bar_plot(
 ) -> Figure:
     r"""
     Plots a filled bar chart, using methods optimized for larger data sets.
-
-    Returns
-    -------
-    fig : class matplotlib.Figure
-        figure handle
 
     Returns
     -------
@@ -2012,7 +2007,7 @@ def make_connected_sets(
     hide_innovs : bool, optional, default is False
         Whether to hide the innovations and only show the sightings
     color_by : str
-        How to color the innovations, "none" for same calor, "magnitude" to color by innovation
+        How to color the innovations, "none" for same color, "magnitude" to color by innovation
         magnitude, or "direction" to color by polar direction
     center_origin : bool, optional, default is False
         Whether to center the origin in the plot
@@ -2023,12 +2018,12 @@ def make_connected_sets(
     mag_ratio : float, optional
         Percentage highest innovation magnitude to use, typically 0.95-1.0, but lets you exclude
         outliers that otherwise make the colorbar less useful
-    leg_scale : str, optional, default is "micro"
+    leg_scale : str, optional, default is "unity"
         Amount to scale the colorbar legend
     colormap : str, optional
         Name to use instead of the default colormaps, which depend on the mode
-    use_datashader : str, optional
-        Whether to use datashader calculate colors by pixels for large datasets
+    use_datashader : bool, optional, default is False
+        Whether to use datashader to calculate colors by pixels for large datasets
     add_quiver : bool, optional, default is False
         Whether to add matplotlib quiver lines to the plot
     quiver_scale : float, optional

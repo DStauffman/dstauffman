@@ -97,12 +97,12 @@ def get_data_dir() -> Path:
 @lru_cache
 def get_images_dir() -> Path:
     r"""
-    Return the default data folder location.
+    Return the default images folder location.
 
     Returns
     -------
     class pathlib.Path
-        Location of the default folder for storing the code data.
+        Location of the default folder for storing the images.
 
     Notes
     -----
@@ -128,7 +128,7 @@ def get_output_dir() -> Path:
     Returns
     -------
     class pathlib.Path
-        Location of the default folder for storing the code data.
+        Location of the default folder for storing the code results.
 
     Notes
     -----

@@ -75,7 +75,7 @@ def read_tci_data(filename: Path) -> pd.DataFrame:
 
 # %% Functions - read_kp_ap_etc_data
 def read_kp_ap_etc_data(filename: Path) -> pd.DataFrame:
-    """Read the Kp data and all the rest of it. Everything is a simple float or int with spaces inbetween."""
+    """Read the Kp data and all the rest of it. Everything is a simple float or int with spaces in between."""
     # fmt: off
     names = [
         "YYY", "MM", "DD", "days", "days_m", "Bsr", "dB", "Kp1", "Kp2", "Kp3", "Kp4", "Kp5", "Kp6", "Kp7", "Kp8",

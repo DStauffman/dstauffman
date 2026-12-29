@@ -36,7 +36,7 @@ try:
 
     _HAVE_QT = True
 except ModuleNotFoundError:
-    warnings.warn("Qt (PyQt5, PyQt6, PySide2, PySide6) was not found. Some funtionality will be limited.")
+    warnings.warn("Qt (PyQt5, PyQt6, PySide2, PySide6) was not found. Some functionality will be limited.")
     QPushButton = object  # type: ignore[assignment, misc]
     _HAVE_QT = False
 except ImportError:
@@ -769,7 +769,7 @@ def resolve_name(
     name : str
         Name of the file
     force_win : bool, optional
-        Flag to it to Windows or Unix methods, mostly for testing
+        Flag to set it to Windows or Unix methods, mostly for testing
     rep_token : str, optional
         Character to use to replace the bad ones with, default is underscore
     strip_classification: bool, optional, default is True
@@ -831,7 +831,7 @@ def storefig(
     plot_type : str
         Type of figure to save to disk, like "png" or "jpg"
     show_warn : bool, optional, default is True
-        Whether to show a warning if the plot title is used instead of thewindow canvas (i.e. you don't have a display)
+        Whether to show a warning if the plot title is used instead of the window canvas (i.e. you don't have a display)
 
     Raises
     ------
@@ -990,7 +990,7 @@ def disp_xlimits(
 
     Parameters
     ----------
-    fig_or_axis : matlpotlib.pyplot.Axes or matplotlib.pyplot.Figure or list of them
+    fig_or_axis : matplotlib.pyplot.Axes or matplotlib.pyplot.Figure or list of them
         List of figures/axes to process
     xmin : scalar
         Minimum X value
@@ -1247,7 +1247,7 @@ def rgb_ints_to_hex(int_tuple: tuple[int, int, int]) -> str:
     Returns
     -------
     hex_code : str
-        Hexidecimal color code
+        Hexadecimal color code
 
     Examples
     --------
@@ -1276,7 +1276,7 @@ def get_screen_resolution() -> tuple[int, int]:
     -------
     screen_width : int
         Screen width in pixels
-    screen_heigh : int
+    screen_height : int
         Screen height in pixels
 
     Notes
@@ -1375,7 +1375,7 @@ def plot_second_units_wrapper(ax: Axes, second_units: float | tuple[str, float] 
     Notes
     -----
     #.  If second_units is just a number, then no units are displayed, but if a key and value,
-        then if it has brakets, replace the entire label, otherwise only replace what is in the
+        then if it has brackets, replace the entire label, otherwise only replace what is in the
         old label within the brackets
 
     Examples
@@ -1653,7 +1653,7 @@ def plot_vert_lines(
 
     Notes
     -----
-    #.  Added to Stauffer's MATLAB libary from GARSE in Sept 2013.
+    #.  Added to Stauffer's MATLAB library from GARSE in Sept 2013.
     #.  Ported to Python by David C. Stauffer in March 2019.
     #.  Updated by David C. Stauffer in May 2020 to be more generic.
 
@@ -1697,7 +1697,7 @@ def plot_phases(
     transparency: float = 0.2,  # 1.0 = opaque
 ) -> None:
     r"""
-    Plots some labeled phases as semi-transparent patchs on the given axes.
+    Plots some labeled phases as semi-transparent patches on the given axes.
 
     Parameters
     ----------
@@ -1712,7 +1712,7 @@ def plot_phases(
     group_all : bool, optional, default is False
         Whether to group all the phases together into a single legend entry
     use_legend : bool, optional, default is False
-        Whether to inlude the phases in the legend
+        Whether to include the phases in the legend
     transparency : float, optional, default is 0.2
         How transparent to make the phases, 1.0 makes them completely opaque
 
@@ -1817,7 +1817,7 @@ def get_classification(classify: str) -> tuple[str, str]:
 
     Returns
     -------
-    classification : str)
+    classification : str
         Classification to use, from {"U", "C", "S", "TS"}
     caveat : str
         The extra caveats beyond the main classification
@@ -1877,7 +1877,7 @@ def plot_classification(
     classification : str
         Level of classification, from {"U", "C", "S", "T", "TS"}
     caveat : str, optional
-        Any additional caveats beyone the classification level
+        Any additional caveats beyond the classification level
     test : bool, optional
         Whether to print the testing box, default is false
     location : str, optional

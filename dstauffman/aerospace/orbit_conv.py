@@ -103,7 +103,7 @@ def anomaly_eccentric_2_mean(E: _FN, e: _FN) -> np.floating | _N:
     Returns
     -------
     M : float or (N, ) ndarray
-        Mean anomaly [rad] (nu will always be between 0 & 2*pi)
+        Mean anomaly [rad] (M will always be between 0 & 2*pi)
 
     Notes
     -----
@@ -218,7 +218,7 @@ def anomaly_hyperbolic_2_mean(F: _FN, e: _FN) -> np.floating | _N:
     Returns
     -------
     M : float or (N, ) ndarray
-        Mean anomaly [rad] (nu will always be between 0 & 2*pi)
+        Mean anomaly [rad] (not periodic, so it can be any positive or negative value)
 
     Notes
     -----
@@ -483,7 +483,7 @@ def anomaly_true_2_eccentric(nu: _N, e: _F) -> _N: ...
 @overload
 def anomaly_true_2_eccentric(nu: _N, e: _N) -> _N: ...
 def anomaly_true_2_eccentric(nu: _FN, e: _FN) -> np.floating | _N:
-    r"""Finds the true anomaly from the eccentric anomaly."""
+    r"""Finds the eccentric anomaly from the true anomaly."""
     # check if orbit is circular or elliptical
     if np.any(e >= 1.0):
         raise ValueError("The eccentric anomaly is not defined when e >= 1")
@@ -567,7 +567,7 @@ def mean_motion_2_semimajor(n: _FN, mu: _FN) -> np.floating | _N:
     n : float or (N, ) ndarray
         Mean motion of orbit
     mu : float or (N, ) ndarray
-        Gravitional parameter
+        Gravitational parameter
 
     Returns
     -------
@@ -668,7 +668,7 @@ def semimajor_2_mean_motion(a: _FN, mu: _FN) -> np.floating | _N:
     Returns
     -------
     nu : float or (N, ) ndarray
-        Mean motion of orbit [rad]
+        Mean motion of orbit [rad/s]
 
     Notes
     -----
@@ -812,7 +812,7 @@ def raan_2_mltan(raan: _N, time_jd: _F, return_descending: bool = ...) -> _N: ..
 def raan_2_mltan(raan: _N, time_jd: _N, return_descending: bool = ...) -> _N: ...
 def raan_2_mltan(raan: _FN, time_jd: _FN, return_descending: bool = False) -> np.floating | _N:
     r"""
-    Convents RAAN to Mean Location Time of the Ascending Node.
+    Converts RAAN to Mean Local Time of the Ascending Node.
 
     Examples
     --------
@@ -843,7 +843,7 @@ def jd_2_sidereal(time_jd: _F) -> np.floating: ...
 def jd_2_sidereal(time_jd: _N) -> _N: ...
 def jd_2_sidereal(time_jd: _FN) -> np.floating | _N:
     r"""
-    Converts a julian day to the local siderial time of day.
+    Converts a julian day to the Greenwich mean sidereal time, as an angle in radians from 0 to 2*pi.
 
     Examples
     --------
@@ -865,7 +865,7 @@ def jd_2_sidereal(time_jd: _FN) -> np.floating | _N:
     theta = TAU * (0.7790_5727_32640 + 1.0027_3781_1911_35448 * Du)
     gmstp_asec = 0.014_506 + 4612.156_534 * T + 1.391_5817 * T2 - 0.000_000_44 * T3 - 0.000_029_956 * T4 - 3.68e-8 * T5
     gmst_rad = theta + ARCSEC2RAD * gmstp_asec
-    # local sidereal time
+    # wrap to be from 0 to 2*pi
     lst = np.mod(gmst_rad, TAU)
     return lst
 
@@ -885,7 +885,7 @@ def quat_eci_2_ecf_approx(time_jd: _FN) -> _Q:
     >>> quat = quat_eci_2_ecf_approx(time_jd)
 
     """
-    # calculate the local sidereal time for the given epoch
+    # calculate the Greenwich mean sidereal time for the given epoch
     lst = jd_2_sidereal(time_jd)
     # return the Z-axis rotation for the local time
     return qrot(3, lst)

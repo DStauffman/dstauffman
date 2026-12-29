@@ -157,6 +157,8 @@ class Test_aerospace_correlate_prn(unittest.TestCase):
     Tests the aerospace.correlate_prn function with the following cases:
         All PRNs
         -1 to 1
+        Scalar shift
+        Bad form
     """
 
     def test_nominal(self) -> None:
@@ -176,10 +178,18 @@ class Test_aerospace_correlate_prn(unittest.TestCase):
         self.assertEqual(cor[0], 1)
         np.testing.assert_array_less(np.max(np.abs(cor[1:])), 0.1)
 
+    def test_scalar_shift(self) -> None:
+        prn = space.generate_prn(1)
+        exp = space.correlate_prn(prn, prn, np.array([0, 5]), "zero-one")
+        for i, shift in enumerate((0, 5)):
+            cor = space.correlate_prn(prn, prn, shift, "zero-one")
+            self.assertEqual(np.ndim(cor), 0)
+            self.assertEqual(cor, exp[i])
+
     def test_bad_form(self) -> None:
         prn = space.generate_prn(1)
         with self.assertRaises(ValueError) as context:
-            space.correlate_prn(prn, prn, 0, "bad")  # type: ignore[arg-type]
+            space.correlate_prn(prn, prn, 0, "bad")  # type: ignore[call-overload]
         self.assertEqual(str(context.exception), "This code should never be reached, got: bad")
 
 

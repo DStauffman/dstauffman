@@ -148,7 +148,7 @@ def execute_help(args: _EmptyArgs) -> int:  # pylint: disable=unused-argument  #
     Parameters
     ----------
     args : class Namespace
-        Arguments as parsed by argparse.parse_args, in this case they can be empty or ommitted
+        Arguments as parsed by argparse.parse_args, in this case they can be empty or omitted
 
     Returns
     -------
@@ -174,7 +174,7 @@ def execute_version(args: _EmptyArgs) -> int:  # pylint: disable=unused-argument
     Parameters
     ----------
     args : class Namespace
-        Arguments as parsed by argparse.parse_args, in this case they can be empty or ommitted
+        Arguments as parsed by argparse.parse_args, in this case they can be empty or omitted
 
     Returns
     -------

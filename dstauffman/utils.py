@@ -187,7 +187,7 @@ def find_in_range(
     inclusive : bool, optional, default is False
         Whether to inclusively count both endpoints (overrules left and right)
     mask : (N,) ndarray of bool, optional
-        A mask to preapply to the results
+        A mask to pre-apply to the results
     precision : int or float, optional, default is zero
         A precision to apply to the comparisons
     left : bool, optional, default is False
@@ -198,7 +198,7 @@ def find_in_range(
     Returns
     -------
     valid : (N,) ndarray of bool
-        True or False flag for whether the person in the given range
+        True or False flag for whether each value is in the given range
 
     Notes
     -----
@@ -561,10 +561,10 @@ def compare_two_dicts(
 
     Parameters
     ----------
-    d1 : class object
-        Any class object
-    d2 : class object
-        Any other class object
+    d1 : dict
+        Any dictionary
+    d2 : dict
+        Any other dictionary
     suppress_output : bool, optional
         If True, suppress the information printed to the screen, defaults to False.
     names : list of str, optional
@@ -660,16 +660,16 @@ def magnitude(data: _Lists, axis: int = 0) -> np.floating | _N:
     data : ndarray
         Data
     axis : int, optional
-        Axis upon which to normalize, defaults to first axis (i.e. column normalization for 2D matrices)
+        Axis along which to calculate the magnitudes, defaults to first axis (i.e. column magnitudes for 2D matrices)
 
     Returns
     -------
-    norm_data : ndarray
-        Normalized data
+    float or ndarray
+        Magnitude of each subvector
 
     See Also
     --------
-    sklearn.preprocessing.normalize
+    unit, numpy.linalg.norm
 
     Notes
     -----
@@ -875,7 +875,7 @@ def np_digitize(x: ArrayLike, /, bins: ArrayLike, right: bool = False) -> _I:
 
     Notes
     -----
-    #.  This function is equilavent to the MATLAB `discretize` function.
+    #.  This function is equivalent to the MATLAB `discretize` function.
 
     Examples
     --------
@@ -942,7 +942,7 @@ def histcounts(x: ArrayLike, /, bins: ArrayLike, right: bool = False) -> _I:
     right : bool, optional
         Indicating whether the intervals include the right or the left bin
         edge. Default behavior is (right==False) indicating that the interval
-        does not include the right edge. The left bin end is open in this
+        does not include the right edge. The left bin end is closed in this
         case, i.e., bins[i-1] <= x < bins[i] is the default behavior for
         monotonically increasing bins.
 
@@ -957,7 +957,7 @@ def histcounts(x: ArrayLike, /, bins: ArrayLike, right: bool = False) -> _I:
 
     Notes
     -----
-    #.  This function is equilavent to the MATLAB `histcounts` function.
+    #.  This function is equivalent to the MATLAB `histcounts` function.
 
     Examples
     --------
@@ -990,7 +990,7 @@ def full_print(**kwargs: Unpack[_PrintOptsKwArgs]) -> Generator[None]:
 
     Notes
     -----
-    #.  Adapted by David C. Stauffer in January 2017 from a stackover flow answer by Paul Price,
+    #.  Adapted by David C. Stauffer in January 2017 from a stackoverflow answer by Paul Price,
         given here: http://stackoverflow.com/questions/1987694/print-the-full-numpy-array
     #.  Updated by David C. Stauffer in August 2020 to allow arbitrary arguments to pass through.
 
@@ -1130,21 +1130,34 @@ def execute(
     Returns
     -------
     rc : ReturnCodes enum
-        return code from running the command
+        return code from running the command, available as the result of a `yield from` expression
+
+    Yields
+    ------
+    line : str
+        Each line of output, as soon as it is available
+
+    See Also
+    --------
+    execute_wrapper : Runs the whole command and returns the results.
 
     Notes
     -----
     #.  Written by David C. Stauffer in October 2019.
     #.  Updated by David C. Stauffer in April 2021 to use pathlib.
+    #.  This is a generator, so the command doesn't start until you iterate over the output.
 
     Examples
     --------
     >>> from dstauffman import execute
     >>> import pathlib
-    >>> command = "ls"
+    >>> import sys
+    >>> command = [sys.executable, "-c", "print('Line 1'); print('Line 2')"]
     >>> folder  = pathlib.Path.cwd()
-    >>> # Note that this command may not work right within the IPython console, it's intended for command windows.
-    >>> execute(command, folder)  # doctest: +SKIP
+    >>> for line in execute(command, folder):
+    ...     print(line.rstrip())
+    Line 1
+    Line 2
 
     """
     # overlay environment variables
@@ -1481,7 +1494,7 @@ def intersect(  # type: ignore[misc]
 
     See Also
     --------
-    numpy.intersect1d : Function used to do comparsion with sets of quantized inputs.
+    numpy.intersect1d : Function used to do comparison with sets of quantized inputs.
 
     Notes
     -----
@@ -1628,11 +1641,11 @@ def zero_order_hold(
     x : array_like
         The x-coordinates at which to evaluate the interpolated values.
     xp: 1-D sequence of floats
-        The x-coordinates of the data points, must be increasing if argument period is not specified. Otherwise, xp is internally sorted after normalizing the periodic boundaries with xp = xp % period.
+        The x-coordinates of the data points, which are sorted internally unless `assume_sorted` is True, in which case they must already be increasing.
     yp: 1-D sequence of float or complex
         The y-coordinates of the data points, same length as xp.
     left: int or float, optional, default is np.nan
-        Value to use for any value less that all points in xp
+        Value to use for any value less than all points in xp
     assume_sorted : bool, optional, default is False
         Whether you can assume the data is sorted and do simpler (i.e. faster) calculations
     return_indices : bool, optional, default is False
@@ -1698,7 +1711,7 @@ def linear_interp(
     x : array_like
         The x-coordinates at which to evaluate the interpolated values.
     xp: 1-D sequence of floats
-        The x-coordinates of the data points, must be increasing if argument period is not specified. Otherwise, xp is internally sorted after normalizing the periodic boundaries with xp = xp % period.
+        The x-coordinates of the data points, which are sorted internally unless `assume_sorted` is True, in which case they must already be increasing.
     yp: 1-D sequence of float or complex
         The y-coordinates of the data points, same length as xp
     left: int or float, optional, default is yp[0]
@@ -1775,7 +1788,7 @@ def linear_lowpass_interp(
     x : array_like
         The x-coordinates at which to evaluate the interpolated values.
     xp: 1-D sequence of floats
-        The x-coordinates of the data points, must be increasing if argument period is not specified. Otherwise, xp is internally sorted after normalizing the periodic boundaries with xp = xp % period.
+        The x-coordinates of the data points, which are sorted internally unless `assume_sorted` is True, in which case they must already be increasing.
     yp: 1-D sequence of float or complex
         The y-coordinates of the data points, same length as xp.
     assume_sorted : bool, optional, default is False
@@ -1831,13 +1844,13 @@ def linear_lowpass_interp(
 
 # %% drop_following_time
 @overload
-def drop_following_time(times: _D, drop_starts: _D, dt_drop: np.datetime64) -> _B: ...
+def drop_following_time(times: _D, drop_starts: _D, dt_drop: np.timedelta64) -> _B: ...
 @overload
 def drop_following_time(times: _I, drop_starts: _I, dt_drop: int) -> _B: ...
 @overload
 def drop_following_time(times: _N, drop_starts: _N, dt_drop: float) -> _B: ...
 @overload
-def drop_following_time(times: _D, drop_starts: _D, dt_drop: np.datetime64, *, reverse: bool) -> _B: ...
+def drop_following_time(times: _D, drop_starts: _D, dt_drop: np.timedelta64, *, reverse: bool) -> _B: ...
 @overload
 def drop_following_time(times: _I, drop_starts: _I, dt_drop: int, *, reverse: bool) -> _B: ...
 @overload
@@ -1845,7 +1858,7 @@ def drop_following_time(times: _N, drop_starts: _N, dt_drop: float, *, reverse: 
 def drop_following_time(
     times: _D | _I | _N,
     drop_starts: _D | _I | _N,
-    dt_drop: float | np.datetime64,
+    dt_drop: float | np.timedelta64,
     *,
     reverse: bool = False,
 ) -> _B:
@@ -1858,14 +1871,14 @@ def drop_following_time(
         Times at which you want to know the drop status
     drop_starts : (M, ) array_like
         Times at which the drops start
-    dt_drop : float or int
+    dt_drop : float or int or numpy.timedelta64
         Delta time for each drop window
     reverse : bool, optional, default is False
         Whether to apply the window in the reverse (i.e. earlier) direction
 
     Returns
     -------
-    drop_make : (N, ) ndarray of bool
+    drop_mask : (N, ) ndarray of bool
         Mask where the data points should be dropped
 
     Notes

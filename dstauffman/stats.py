@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 # %% Functions - convert_annual_to_monthly_probability
 def convert_annual_to_monthly_probability(annual: _N) -> _N:
     r"""
-    Convert a given annual probabily into the equivalent monthly one.
+    Convert a given annual probability into the equivalent monthly one.
 
     Parameters
     ----------
@@ -318,7 +318,7 @@ mp2ar = monthly_probability_to_annual_rate
 # %% Functions - rand_draw
 def rand_draw(chances: _N, prng: np.random.Generator, *, check_bounds: bool = True) -> _B:
     r"""
-    Draws psuedo-random numbers from the given generator to compare to given factors.
+    Draws pseudo-random numbers from the given generator to compare to given factors.
 
     Has optimizations to ignore factors less than or equal to zero.
 
@@ -389,7 +389,7 @@ def apply_prob_to_mask(mask: _B, prob: float, prng: np.random.Generator, inplace
     prng : class numpy.random.Generator
         Pseudo-random number generator
     inplace : bool, optional, default is False
-        Whether to apply probablity to the mask inplace
+        Whether to apply probability to the mask inplace
 
     Returns
     -------

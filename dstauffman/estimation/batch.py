@@ -372,7 +372,7 @@ class BpeResults(Frozen, metaclass=SaveAndLoad):
 
         Parameters
         ----------
-        filename : classs pathlib.Path
+        filename : class pathlib.Path
             Name of the file to load
 
         """
@@ -423,7 +423,7 @@ class CurrentResults(Frozen, metaclass=SaveAndLoad):
 # %% _print_divider
 def _print_divider(new_line: bool = True, level: int = LogLevel.L5) -> None:
     r"""
-    Print some characters to the std out to break apart the different stpes within the model.
+    Print some characters to the std out to break apart the different steps within the model.
 
     Parameters
     ----------
@@ -545,7 +545,7 @@ def _function_wrapper(
 
     Parameters
     ----------
-    model_func : callabale
+    model_func : callable
         Function to run the model
     cost_func : callable
         Function to evaluate the performance (i.e. cost) of the model
@@ -658,7 +658,7 @@ def _finite_differences(
     normalized: bool = False,
 ) -> tuple[_M, _N, _M]:
     r"""
-    Perturb the state by a litte bit and calculate the numerical slope (Jacobian approximation).
+    Perturb the state by a little bit and calculate the numerical slope (Jacobian approximation).
 
     Has options for first or second order approximations.
 

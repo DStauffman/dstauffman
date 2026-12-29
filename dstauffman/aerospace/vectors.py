@@ -450,7 +450,7 @@ def interp_vector(
     x : array_like
         The x-coordinates at which to evaluate the interpolated values.
     xp: 1-D sequence of floats
-        The x-coordinates of the data points, must be increasing if argument period is not specified. Otherwise, xp is internally sorted after normalizing the periodic boundaries with xp = xp % period.
+        The x-coordinates of the data points, which are sorted internally unless `assume_sorted` is True, in which case they must already be increasing.
     yp: 1-D sequence of float or complex
         The y-coordinates of the data points, same length as xp.
     assume_sorted : bool, optional, default is False

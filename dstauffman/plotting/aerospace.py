@@ -458,7 +458,7 @@ def plot_attitude(
     return_err : bool, optional, default is False
         Whether the function should return the error differences in addition to the figure handles
     fields : dict[str, str], optional
-        Fields to plot, default is covar and Covariance
+        Fields to plot, default is {"att": "Attitude Quaternion"}
     **kwargs : dict
         Additional keyword arguments to override plotting options or pass to lower level plot function
 
@@ -693,7 +693,7 @@ def plot_position(
     **kwargs: Unpack[_KfDiffKwargs],
 ) -> _Figs | tuple[_Figs, dict[str, _N]]:
     r"""
-    Plots the position and velocity history.
+    Plots the position history.
 
     Parameters
     ----------
@@ -710,7 +710,7 @@ def plot_position(
     return_err : bool, optional, default is False
         Whether the function should return the error differences in addition to the figure handles
     fields : dict[str, str], optional
-        Fields to plot, default is covar and Covariance
+        Fields to plot, default is {"pos": "Position"}
     **kwargs : dict
         Additional keyword arguments to override plotting options or pass to lower level plot function
 
@@ -972,10 +972,10 @@ def plot_innovations(  # noqa: C901
 
     Parameters
     ----------
-    kf1 : class Kf
-        Kalman filter output
-    kf2 : class Kf, optional
-        Second filter output for potential comparison
+    kf1 : class KfInnov
+        Kalman filter innovations
+    kf2 : class KfInnov, optional
+        Second set of innovations for potential comparison
     truth : class Kf, optional
         Third filter output that is considered truth
     opts : class Opts, optional
@@ -1341,8 +1341,8 @@ def plot_innov_fplocs(
 
     Parameters
     ----------
-    kf1 : class Kf
-        Kalman filter output
+    kf1 : class KfInnov
+        Kalman filter innovations
     opts : class Opts, optional
         Plotting options
     skip_setup_plots : bool, optional, default is False
@@ -1559,7 +1559,7 @@ def plot_covariance(
     groups : iterable of ints
         How to group plots based on state numbers
     fields : dict[str, str], optional
-        Fields to plot, default is covar and Covariance
+        Fields to plot, default is {"covar": "Covariance"}
     **kwargs : dict
         Additional keyword arguments to override plotting options or pass to lower level plot function
 

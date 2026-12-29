@@ -316,7 +316,7 @@ class Kf(Frozen):
         Active state history
     istate : (M, ) ndarray
         Initial state values
-    covar : (N, M) ndarray
+    covar : (M, N) ndarray
         Covariance history
     innov : class KfInnov
         Innovation history for GPS measurements
@@ -533,23 +533,23 @@ class Kf(Frozen):
 # %% Classes - KfRecord
 class KfRecord(Frozen):
     r"""
-    Full records of the Kalman Filter for use in a backards information smoother.
+    Full records of the Kalman Filter for use in a backwards information smoother.
 
     Attributes
     ----------
-    time : ndarray
+    time : (n_time, ) ndarray
         time points for all subfields
-    stm : (n_state, n_state) ndarray
+    stm : (n_active, n_active, n_time) ndarray
         State transition matrix data
-    P : (n_state, n_state) ndarray
+    P : (n_active, n_active, n_time) ndarray
         Filter error covariance matrix
-    H : (n_meas, n_state) ndarray
+    H : (n_meas, n_state, n_time) ndarray
         Measurement distribution matrix
-    Pz : (n_meas, n_meas) ndarray
+    Pz : (n_meas, n_meas, n_time) ndarray
         Innovation covariance matrix
-    K : (n_state, n_meas) ndarray
+    K : (n_active, n_meas, n_time) ndarray
         Kalman gain matrix
-    z : (n_meas, ) ndarray
+    z : (n_meas, n_time) ndarray
         innovation vector
 
     Examples
@@ -589,7 +589,7 @@ class KfRecord(Frozen):
         # fmt: on
 
     def keep_subset(self, ix_keep: _I | _B) -> None:
-        r"""Returns only the specified indices (likely only accepted measurements)."""
+        r"""Keeps only the specified indices (likely only accepted measurements), modifying the instance in place."""
         # fmt: off
         self.time = self.time[ix_keep].copy() if self.time is not None else None
         self.P    = self.P[:, :, ix_keep].copy() if self.P is not None else None
@@ -606,7 +606,7 @@ class KfRecord(Frozen):
 
         Parameters
         ----------
-        filename : classs pathlib.Path
+        filename : class pathlib.Path
             Name of the file to save
 
         """
@@ -625,7 +625,7 @@ class KfRecord(Frozen):
 
         Parameters
         ----------
-        filename : classs pathlib.Path
+        filename : class pathlib.Path
             Name of the file to load
 
         """
