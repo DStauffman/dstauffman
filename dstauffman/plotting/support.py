@@ -246,7 +246,31 @@ class _HoverButton(QPushButton):  # ty: ignore[unsupported-base]
 
 # %% Classes - ExtraPlotter
 class ExtraPlotter(Protocol):
-    r"""Custom Protocol to type the extra_plotter argument to all the plots."""
+    r"""
+    Custom Protocol to type the extra_plotter argument to all the plots.
+
+    Parameters
+    ----------
+    fig : class matplotlib.figure.Figure
+        Figure to add information to
+    ax : list of class matplotlib.axes.Axes
+        Axes within the figure
+
+    Examples
+    --------
+    >>> from dstauffman.plotting import make_time_plot
+    >>> import numpy as np
+    >>> def label_event(fig, ax):
+    ...     for this_axes in ax:
+    ...         this_axes.axvline(5.0, color="r", label="Event")
+    >>> time = np.arange(10.0)
+    >>> fig = make_time_plot("Test", time, np.sin(time), extra_plotter=label_event)
+
+    Close plot
+    >>> import matplotlib.pyplot as plt
+    >>> plt.close(fig)
+
+    """
 
     def __call__(self, fig: Figure, ax: list[Axes]) -> None: ...  # noqa: D102
 
@@ -311,7 +335,15 @@ class MyCustomToolbar:
         close_all()
 
     def next_plot(self, *args: Any) -> None:  # pylint: disable=unused-argument  # noqa: ARG002
-        r"""Bring up the next plot in the series."""
+        r"""
+        Bring up the next plot in the series.
+
+        Parameters
+        ----------
+        *args : tuple
+            Unused values that are passed in by the button click
+
+        """
         # get all the figure numbers
         all_figs = plt.get_fignums()
         # get the active figure number
@@ -329,7 +361,15 @@ class MyCustomToolbar:
         fig.canvas.manager.window.raise_()  # type: ignore[attr-defined]
 
     def prev_plot(self, *args: Any) -> None:  # pylint: disable=unused-argument  # noqa: ARG002
-        r"""Bring up the previous plot in the series."""
+        r"""
+        Bring up the previous plot in the series.
+
+        Parameters
+        ----------
+        *args : tuple
+            Unused values that are passed in by the button click
+
+        """
         # get all the figure numbers
         all_figs = plt.get_fignums()
         # get the active figure number
@@ -442,17 +482,80 @@ class ColorMap(Frozen):
         self.smap.set_array([])
 
     def get_color(self, value: float | np.floating | np.int_) -> tuple[float, float, float, float]:
-        r"""Get the color based on the scalar value."""
+        r"""
+        Get the color based on the scalar value.
+
+        Parameters
+        ----------
+        value : float
+            Value within the range of the colormap, or the color number, which wraps around when num_colors is given
+
+        Returns
+        -------
+        tuple[float, float, float, float]
+            Red, green, blue and alpha values, from 0 to 1
+
+        Examples
+        --------
+        >>> from dstauffman.plotting import ColorMap
+        >>> cm = ColorMap("tab10", num_colors=3)
+        >>> print([round(float(x), 3) for x in cm.get_color(0)])
+        [0.122, 0.467, 0.706, 1.0]
+
+        """
         if self.num_colors is not None:
             return self.smap.to_rgba(value % self.num_colors)  # type: ignore[return-value]
         return self.smap.to_rgba(value)  # type: ignore[arg-type, return-value]
 
     def get_smap(self) -> cmx.ScalarMappable:
-        r"""Return the smap being used."""
+        r"""
+        Return the smap being used.
+
+        Returns
+        -------
+        class matplotlib.cm.ScalarMappable
+            Mapping from values to colors, such as for making a colorbar
+
+        Examples
+        --------
+        >>> from dstauffman.plotting import ColorMap
+        >>> cm = ColorMap("tab10", num_colors=3)
+        >>> smap = cm.get_smap()
+        >>> print(smap.get_cmap().name)
+        tab10
+
+        """
         return self.smap
 
     def set_colors(self, ax: Axes) -> None:
-        r"""Set the colors for the given axes based on internal instance information."""
+        r"""
+        Set the colors for the given axes based on internal instance information.
+
+        Parameters
+        ----------
+        ax : class matplotlib.axes.Axes
+            Axes to change, where any new lines will use these colors in order
+
+        Raises
+        ------
+        ValueError
+            If the instance was made without num_colors
+
+        Examples
+        --------
+        >>> from dstauffman.plotting import ColorMap
+        >>> cm = ColorMap("tab10", num_colors=3)
+        >>> import matplotlib.pyplot as plt
+        >>> fig, ax = plt.subplots()
+        >>> cm.set_colors(ax)
+        >>> lines = ax.plot([1, 2], [3, 4])
+        >>> print(lines[0].get_color() == cm.get_color(0))
+        True
+
+        Close plot
+        >>> plt.close(fig)
+
+        """
         if self.num_colors is None:
             raise ValueError("You can't call ColorMap.set_colors unless it was given a num_colors input.")
         try:
@@ -494,7 +597,7 @@ def is_notebook() -> bool:
     r"""
     Determines if you are running in a Jupyter/IPython notebook or not.
 
-    Outputs
+    Returns
     -------
     bool
         Whether you are in a notebook
@@ -672,6 +775,11 @@ def whitten(
         Color to *whitten* towards, usually assumed to be white
     delta : float, optional
         Amount to move towards white, from 0 (none) to 1 (all the way), default is 0.3
+
+    Returns
+    -------
+    new_color : tuple
+        Shifted color
 
     Examples
     --------
@@ -997,6 +1105,11 @@ def disp_xlimits(
     xmax : scalar
         Maximum X value
 
+    Raises
+    ------
+    TypeError
+        If given anything other than figures or axes
+
     Notes
     -----
     #.  Written by David C. Stauffer in August 2015.
@@ -1093,6 +1206,11 @@ def zoom_ylim(
         Amount of pad, as a percentage of delta range, to show around the plot bounds
     zoom : str, from {"in", "out", "both"}
         Whether to zoom in only, or out only, or both.
+
+    Raises
+    ------
+    ValueError
+        If the pad is negative, or zoom is not one of the allowed options
 
     Notes
     -----
@@ -1716,6 +1834,11 @@ def plot_phases(
     transparency : float, optional, default is 0.2
         How transparent to make the phases, 1.0 makes them completely opaque
 
+    Raises
+    ------
+    ValueError
+        If the times have more than two dimensions
+
     Examples
     --------
     >>> from dstauffman.plotting import plot_phases, COLOR_LISTS
@@ -1882,6 +2005,11 @@ def plot_classification(
         Whether to print the testing box, default is false
     location : str, optional
         Where to put the label, from {"axes", "axis", "figure", "left", "top"}
+
+    Raises
+    ------
+    ValueError
+        If the classification or location is not one of the allowed options
 
     See Also
     --------
@@ -2326,7 +2454,47 @@ def add_datashaders(
     zorder: int | None = None,
     alpha: float = 1.0,
 ) -> None:
-    r"""Adds the collection of datashaders to the axes."""
+    r"""
+    Adds the collection of datashaders to the axes.
+
+    Parameters
+    ----------
+    datashaders : list of dict
+        Data to add, where each one must have "time", "data", "ax" and either "color" or "colormap", and can also have
+        "value", "vmin", "vmax", "norm", "aspect" and "time_units"
+    threshold : float, optional, default is 0.8
+        Fraction of the pixels that must be near each other before it stops making the points larger
+    max_px : int, optional, default is 6
+        Maximum number of pixels to grow each point by
+    how : str, optional, default is "over"
+        Name of the datashader operator to use when points overlap
+    zorder : int, optional
+        Order in which to draw this relative to everything else on the axes
+    alpha : float, optional, default is 1.0
+        Transparency, from 0 (invisible) to 1 (solid)
+
+    Raises
+    ------
+    RuntimeError
+        If datashader is not installed
+    ValueError
+        If there is no color information
+
+    Examples
+    --------
+    >>> from dstauffman.plotting import add_datashaders
+    >>> import matplotlib.pyplot as plt
+    >>> import numpy as np
+    >>> time = np.linspace(0.0, 10.0, 100000)
+    >>> data = np.sin(time)
+    >>> fig, ax = plt.subplots()
+    >>> _ = ax.plot(time[::1000], data[::1000], ".")
+    >>> add_datashaders([{"time": time, "data": data, "ax": ax, "color": "xkcd:blue"}])  # doctest: +SKIP
+
+    Close plot
+    >>> plt.close(fig)
+
+    """
     if not HAVE_DS:
         raise RuntimeError("You must have datashader installed to execute this.")
     # overlay the datashaders
@@ -2418,6 +2586,16 @@ def fig_ax_factory(
         Whether to share the X axis
     passthrough : bool
         Whether to include everything and return a tuple of None's with the correct length
+
+    Returns
+    -------
+    tuple of (fig, ax) tuples
+        Figure and axis handles for each axis, or a None for each one if passthrough is True
+
+    Raises
+    ------
+    ValueError
+        If the layout is not one of the allowed options for the given type of num_axes
 
     Notes
     -----
@@ -2542,7 +2720,7 @@ def build_bar_breakdown(
     values: _N | None = None,
     hold_last: bool = False,
 ) -> tuple[_D, _N]:
-    """
+    r"""
     Creates the data that goes into plot_bar_breakdown.
 
     Parameters
@@ -2565,12 +2743,17 @@ def build_bar_breakdown(
     bar_data : ndarray (M,)
         Evenly spaced data after evaluating each day at 1Hz
 
+    Raises
+    ------
+    ValueError
+        If there are fewer than two data points
+
     Change Log
     ----------
     #.  Written by David C Stauffer in September 2026.
 
-    Prototype
-    ---------
+    Examples
+    --------
     >>> from dstauffman.plotting import build_bar_breakdown, plot_bar_breakdown
     >>> import numpy as np
     >>> description = "Test"

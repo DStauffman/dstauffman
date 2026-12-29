@@ -48,8 +48,31 @@ if TYPE_CHECKING:
 
 # %% Functions - get_map_data
 def get_map_data(source: str = "110m") -> tuple[dict[str, _M], dict[str, tuple[float, float]], dict[str, int]]:
-    """
+    r"""
     Loads data for coastlines from one of the specified sources.
+
+    Parameters
+    ----------
+    source : str, optional, from {"110m", "50m"}
+        Resolution of the data to load, where a smaller number has more detail
+
+    Returns
+    -------
+    map_data : dict[str, ndarray]
+        Latitude and longitude [deg] of the borders for each country, as (2, N) arrays with NaNs between the separate pieces
+    map_labels : dict[str, tuple[float, float]]
+        Longitude and latitude [deg] at which to label each country
+    map_colors : dict[str, int]
+        Number of the color to use for each country, such that neighbors are different
+
+    Raises
+    ------
+    ValueError
+        If the source is not one of the allowed options
+
+    Notes
+    -----
+    #.  Only the 110m data is included with this repository.
 
     Examples
     --------
@@ -116,7 +139,7 @@ def plot_map(
     skip_setup_plots: bool = False,
     **kwargs: Unpack[_PlotMapKwargs],
 ) -> Figure:
-    """
+    r"""
     Plots the given map.
 
     Parameters
@@ -166,6 +189,11 @@ def plot_map(
     -------
     fig : matplotlib.figure.Figure
         Map figure
+
+    Raises
+    ------
+    ValueError
+        If land_colors is not one of the allowed options
 
     Examples
     --------
@@ -331,7 +359,7 @@ def plot_map_3d(
     skip_setup_plots: bool = False,
     **kwargs: Unpack[_PlotMapKwargs],
 ) -> Figure:
-    """
+    r"""
     Plots the given 3D map.
 
     Parameters
@@ -385,6 +413,11 @@ def plot_map_3d(
     -------
     fig : matplotlib.figure.Figure
         Map figure
+
+    Raises
+    ------
+    ValueError
+        If earth_units or land_colors is not one of the allowed options
 
     Notes
     -----

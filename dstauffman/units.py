@@ -102,6 +102,11 @@ def get_factors(prefix: str, inverse: bool = False) -> tuple[float, str]:
     label : str
         Abbreviation for the prefix
 
+    Raises
+    ------
+    ValueError
+        If the prefix is not valid
+
     References
     ----------
     #.  http://en.wikipedia.org/wiki/Metric_prefix
@@ -145,6 +150,11 @@ def get_time_factor(unit: str) -> int:
     -------
     mult : int
         Multiplication factor
+
+    Raises
+    ------
+    ValueError
+        If the unit is not valid
 
     Notes
     -----
@@ -196,6 +206,11 @@ def get_unit_conversion(
         Units with the correctly prepended abbreviation (or substitution)
     unit_mult : float
         Multiplication factor
+
+    Raises
+    ------
+    ValueError
+        If a conversion with a unit label is given, but the original units are empty
 
     Notes
     -----

@@ -68,9 +68,64 @@ class OptiOpts(Frozen):
     r"""
     Optimization options for the batch parameter estimator.
 
+    Attributes
+    ----------
+    model_func : callable
+        Model to run, called as `model_func(**model_args)`
+    model_args : dict
+        Arguments to the model
+    cost_func : callable
+        Function that calculates the innovations, called as `cost_func(results, **model_args, **cost_args)`
+    cost_args : dict
+        Additional arguments to the cost function
+    get_param_func : callable
+        Function that gets the current parameter values, called as `get_param_func(names=names, **model_args)`
+    set_param_func : callable
+        Function that updates the parameter values, called as `set_param_func(names=names, values=values, **model_args)`
+    output_folder : class pathlib.Path
+        Folder to save the results to, default is None, meaning that nothing is saved
+    output_results : class pathlib.Path
+        Name of the file to save the results to within the output folder
+    params : list of class OptiParam
+        Parameters to estimate
+    start_func : callable
+        Optional function to run before the first simulation, called as `start_func(**model_args)`, which returns a dictionary
+    final_func : callable
+        Optional function to run before the final simulation, which gets the model arguments, plus the output of `start_func`
+    slope_method : str
+        How to calculate the slopes, from {"one_sided", "two_sided"}
+    is_max_like : bool
+        Whether to do a maximum likelihood estimate instead of least squares
+    search_method : str
+        How to search for a better set of parameters, from {"trust_region", "levenberg_marquardt"}
+    max_iters : int
+        Maximum number of iterations to run
+    tol_cosmax_grad : float
+        Convergence tolerance for the gradient. It has no effect yet, as the value to compare against isn't calculated.
+    tol_delta_step : float
+        Convergence tolerance for the length of the parameter step
+    tol_delta_cost : float
+        Convergence tolerance for the predicted change in the cost
+    step_limit : int
+        Maximum number of times to shrink the step within one iteration
+    x_bias : float
+        Shapes the trust region search between the Cauchy point and the Newton point, where zero is at the Newton point
+    grow_radius : float
+        Factor to use when increasing the trust radius
+    shrink_radius : float
+        Factor to use when decreasing the trust radius
+    trust_radius : float
+        Initial radius of the trusted parameter change region
+    max_cores : int
+        Maximum number of cores to use, with None to not run in parallel, and -1 to use them all
+
     Methods
     -------
     pprint : Displays a pretty print version of the class.
+
+    See Also
+    --------
+    run_bpe : Runs the estimator, with an example that sets all the required options.
 
     Notes
     -----
@@ -78,8 +133,12 @@ class OptiOpts(Frozen):
 
     Examples
     --------
-    >>> from dstauffman.estimation import OptiOpts
+    >>> from dstauffman.estimation import OptiOpts, OptiParam
     >>> opti_opts = OptiOpts()
+    >>> opti_opts.params = [OptiParam("slope", best=1.0), OptiParam("offset", best=0.0)]
+    >>> opti_opts.slope_method = "two_sided"
+    >>> print(opti_opts.search_method)
+    trust_region
 
     """
 
@@ -212,6 +271,16 @@ class OptiParam(Frozen):
         type_ : str, optional, from {"best", "min", "min_", "max", "max_", "minstep", "typical"}
             Array of values from the list of optimization parameters
 
+        Returns
+        -------
+        (N, ) ndarray
+            Value from each parameter
+
+        Raises
+        ------
+        ValueError
+            If type_ is not one of the allowed options
+
         Examples
         --------
         >>> from dstauffman.estimation import OptiParam
@@ -240,6 +309,16 @@ class OptiParam(Frozen):
         r"""
         Get the names of the optimization parameters as a list.
 
+        Parameters
+        ----------
+        opti_param : list of class OptiParam
+            List of optimization parameters
+
+        Returns
+        -------
+        list of str
+            Name of each parameter
+
         Examples
         --------
         >>> from dstauffman.estimation import OptiParam
@@ -261,10 +340,42 @@ class BpeResults(Frozen, metaclass=SaveAndLoad):
     r"""
     Batch Parameter Estimator Results.
 
+    Attributes
+    ----------
+    param_names : list of bytes
+        Names of the estimated parameters, encoded as UTF-8
+    begin_params : (N, ) ndarray
+        Initial parameter values
+    begin_innovs : (M, ) ndarray
+        Innovations from the initial parameters
+    begin_cost : float
+        Cost from the initial parameters
+    num_evals : int
+        Number of times that the model was run
+    num_iters : int
+        Number of iterations that were run
+    costs : list of float
+        Cost at the start, after each iteration, and from the final simulation
+    correlation : (N, N) ndarray
+        Correlation matrix of the final parameters
+    info_svd : (N, N) ndarray
+        Right singular vectors of the Jacobian, with one vector per row
+    covariance : (N, N) ndarray
+        Covariance matrix of the final parameters
+    final_params : (N, ) ndarray
+        Final parameter values
+    final_innovs : (M, ) ndarray
+        Innovations from the final parameters
+    final_cost : float
+        Cost from the final parameters
+
     Examples
     --------
     >>> from dstauffman.estimation import BpeResults
     >>> bpe_results = BpeResults()
+    >>> bpe_results.costs = [100.0, 10.0, 1.0]
+    >>> print(bpe_results.costs[-1])
+    1.0
 
     """
 
@@ -375,6 +486,30 @@ class BpeResults(Frozen, metaclass=SaveAndLoad):
         filename : class pathlib.Path
             Name of the file to load
 
+        Returns
+        -------
+        out : class BpeResults
+            Results from the file
+
+        Raises
+        ------
+        ValueError
+            If no filename is given
+
+        Examples
+        --------
+        >>> from dstauffman.estimation import BpeResults
+        >>> from pathlib import Path
+        >>> from tempfile import TemporaryDirectory
+        >>> bpe_results = BpeResults()
+        >>> bpe_results.costs = [100.0, 10.0, 1.0]
+        >>> with TemporaryDirectory() as folder:
+        ...     filename = Path(folder) / "bpe_results.hdf5"
+        ...     bpe_results.save(filename)
+        ...     bpe_results2 = BpeResults.load(filename)
+        >>> print(len(bpe_results2.costs))
+        3
+
         """
         out: BpeResults = load_method(cls, filename=filename)
         out.num_evals = int(out.num_evals)
@@ -387,6 +522,17 @@ class BpeResults(Frozen, metaclass=SaveAndLoad):
 class CurrentResults(Frozen, metaclass=SaveAndLoad):
     r"""
     Current results used as temporary values through the analysis.
+
+    Attributes
+    ----------
+    trust_rad : float
+        Current radius of the trusted parameter change region
+    params : (N, ) ndarray
+        Best parameter values so far
+    innovs : (M, ) ndarray
+        Innovations from the best parameters
+    cost : float
+        Cost from the best parameters
 
     Examples
     --------
@@ -1314,6 +1460,16 @@ def validate_opti_opts(opti_opts: OptiOpts) -> bool:
     ----------
     opti_opts : class OptiOpts
         Optimization options
+
+    Returns
+    -------
+    bool
+        True if the options are valid, otherwise an error is raised
+
+    Raises
+    ------
+    AssertionError
+        If any required option is missing, or any option has the wrong type or an unknown value
 
     Notes
     -----

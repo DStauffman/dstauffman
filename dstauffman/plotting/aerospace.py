@@ -469,6 +469,11 @@ def plot_attitude(
     err : dict
         Numerical outputs of comparison
 
+    Raises
+    ------
+    NotImplementedError
+        If truth is given, as that isn't implemented yet
+
     Examples
     --------
     >>> from dstauffman.plotting import Opts, plot_attitude
@@ -647,7 +652,68 @@ def plot_los(
     fields: dict[str, str] | None = None,
     **kwargs: Unpack[_KfQuatKwargs],
 ) -> _Figs | tuple[_Figs, dict[str, _N]]:
-    r"""Plots the Line of Sight histories."""
+    r"""
+    Plots the Line of Sight histories.
+
+    Parameters
+    ----------
+    kf1 : class Kf, optional
+        Kalman filter output
+    kf2 : class Kf, optional
+        Second filter output for potential comparison
+    truth : class Kf, optional
+        Third filter output that is considered truth
+    opts : class Opts, optional
+        Plotting options
+    skip_setup_plots : bool, optional, default is False
+        Whether to skip the setup_plots step
+    return_err : bool, optional, default is False
+        Whether the function should return the error differences in addition to the figure handles
+    fields : dict[str, str], optional
+        Fields to plot, default is {"los": "LOS"}
+    **kwargs : dict
+        Additional keyword arguments to override plotting options or pass to lower level plot function
+
+    Returns
+    -------
+    figs : list of class matplotlib.figure.Figure
+        Figure handles
+    err : dict
+        Numerical outputs of comparison, only returned if return_err is True
+
+    Raises
+    ------
+    NotImplementedError
+        If truth is given, as that isn't implemented yet
+
+    Notes
+    -----
+    #.  The line of sight field is not part of `Kf`, so both inputs must be from a class that adds it.
+    #.  This is a wrapper to `plot_attitude`, where the line of sight is expressed as a quaternion.
+
+    Examples
+    --------
+    >>> from dstauffman.plotting import plot_los
+    >>> from dstauffman.aerospace import Kf, qrot
+    >>> import numpy as np
+    >>> class KfLos(Kf):
+    ...     def __init__(self, name):
+    ...         super().__init__(name=name)
+    ...         self.los = None
+    >>> kf1 = KfLos("KF1")
+    >>> kf1.time = np.arange(11)
+    >>> kf1.los = qrot(3, 0.01 * kf1.time)
+    >>> kf2 = KfLos("KF2")
+    >>> kf2.time = np.arange(11)
+    >>> kf2.los = qrot(3, 0.01 * kf2.time + 50e-6)
+    >>> figs = plot_los(kf1, kf2)
+
+    Close plots
+    >>> import matplotlib.pyplot as plt
+    >>> for fig in figs:
+    ...     plt.close(fig)
+
+    """
     if fields is None:
         fields = {"los": "LOS"}
     out = plot_attitude(  # type: ignore[call-overload]
@@ -898,7 +964,54 @@ def plot_velocity(
     fields: dict[str, str] | None = None,
     **kwargs: Unpack[_KfDiffKwargs],
 ) -> _Figs | tuple[_Figs, dict[str, _N]]:
-    r"""Plots the velocity histories."""
+    r"""
+    Plots the velocity histories.
+
+    Parameters
+    ----------
+    kf1 : class Kf, optional
+        Kalman filter output
+    kf2 : class Kf, optional
+        Second filter output for potential comparison
+    truth : class Kf, optional
+        Third filter output that is considered truth
+    opts : class Opts, optional
+        Plotting options
+    skip_setup_plots : bool, optional, default is False
+        Whether to skip the setup_plots step
+    return_err : bool, optional, default is False
+        Whether the function should return the error differences in addition to the figure handles
+    fields : dict[str, str], optional
+        Fields to plot, default is {"vel": "Velocity"}
+    **kwargs : dict
+        Additional keyword arguments to override plotting options or pass to lower level plot function
+
+    Returns
+    -------
+    figs : list of class matplotlib.figure.Figure
+        Figure handles
+    err : dict
+        Numerical outputs of comparison, only returned if return_err is True
+
+    Examples
+    --------
+    >>> from dstauffman.plotting import plot_velocity
+    >>> from dstauffman.aerospace import Kf
+    >>> import numpy as np
+    >>> kf1 = Kf(name="KF1")
+    >>> kf1.time = np.arange(11)
+    >>> kf1.vel = 1e3 * np.vstack((np.sin(kf1.time), np.cos(kf1.time), np.ones(11)))
+    >>> kf2 = Kf(name="KF2")
+    >>> kf2.time = np.arange(11)
+    >>> kf2.vel = kf1.vel + 0.1
+    >>> figs = plot_velocity(kf1, kf2)
+
+    Close plots
+    >>> import matplotlib.pyplot as plt
+    >>> for fig in figs:
+    ...     plt.close(fig)
+
+    """
     if fields is None:
         fields = {"vel": "Velocity"}
     out = plot_position(
@@ -1449,7 +1562,56 @@ def plot_innov_hist(
     cdf_x: float | list[float] | None = None,
     cdf_y: float | list[float] | None = None,
 ) -> _Figs:
-    r"""Plots the innovation histogram."""
+    r"""
+    Plots the innovation histogram.
+
+    Parameters
+    ----------
+    kf1 : class KfInnov
+        Kalman filter innovations
+    bins : (A, ) array_like
+        Boundaries of the bins, which are used for every field
+    opts : class Opts, optional
+        Plotting options
+    fields : dict[str, str], optional
+        Fields to plot, default is {"innov": "Innovations", "norm": "Normalized Innovations"}
+    normalize_spacing : bool, optional, default is False
+        Whether to normalize all the bins to the same horizontal size
+    use_exact_counts : bool, optional, default is False
+        Whether to bin things based only on exactly equal values
+    show_cdf : bool, optional, default is False
+        Whether to draw the cumulative distribution function (CDF)
+    cdf_x : float or list of float, optional
+        X values at which to draw lines on the CDF
+    cdf_y : float or list of float, optional
+        Y values at which to draw lines on the CDF
+
+    Returns
+    -------
+    figs : list of class matplotlib.figure.Figure
+        Figure handles, with one figure for each axis of each field
+
+    Examples
+    --------
+    >>> from dstauffman.plotting import plot_innov_hist
+    >>> from dstauffman.aerospace import KfInnov
+    >>> import numpy as np
+    >>> prng = np.random.default_rng()
+    >>> kf1 = KfInnov(name="GPS", units="m", num_innovs=100, num_axes=2)
+    >>> kf1.time[:] = np.arange(100.0)
+    >>> kf1.innov[:] = prng.normal(size=(2, 100))
+    >>> kf1.norm[:] = kf1.innov
+    >>> bins = np.arange(-6.0, 7.0)
+    >>> figs = plot_innov_hist(kf1, bins)
+    >>> print(len(figs))
+    4
+
+    Close plots
+    >>> import matplotlib.pyplot as plt
+    >>> for fig in figs:
+    ...     plt.close(fig)
+
+    """
     # check optional inputs
     if kf1 is None:
         kf1 = KfInnov()
@@ -1823,7 +1985,54 @@ def plot_states(
     fields: dict[str, str] | None = None,
     **kwargs: Unpack[_KfDiffKwargs],
 ) -> _Figs | tuple[_Figs, dict[str, _N]]:
-    r"""Plots the Kalman Filter state histories."""
+    r"""
+    Plots the Kalman Filter state histories.
+
+    Parameters
+    ----------
+    kf1 : class Kf, optional
+        Kalman filter output
+    kf2 : class Kf, optional
+        Second filter output for potential comparison
+    truth : class Kf, optional
+        Third filter output that is considered truth
+    opts : class Opts, optional
+        Plotting options
+    skip_setup_plots : bool, optional, default is False
+        Whether to skip the setup_plots step
+    return_err : bool, optional, default is False
+        Whether the function should return the error differences in addition to the figure handles
+    groups : iterable of ints, optional
+        How to group plots based on state numbers
+    fields : dict[str, str], optional
+        Fields to plot, default is {"state": "State Estimates"}
+    **kwargs : dict
+        Additional keyword arguments to override plotting options or pass to lower level plot function
+
+    Returns
+    -------
+    figs : list of class matplotlib.figure.Figure
+        Figure handles
+    err : dict
+        Numerical outputs of comparison, only returned if return_err is True
+
+    Examples
+    --------
+    >>> from dstauffman.plotting import plot_states
+    >>> from dstauffman.aerospace import Kf
+    >>> import numpy as np
+    >>> kf1 = Kf(name="KF1", num_points=11, num_states=6, active_states=np.arange(6))
+    >>> kf1.time[:] = np.arange(11.0)
+    >>> kf1.state[:] = np.arange(6.0)[:, np.newaxis]
+    >>> groups = [np.array([0, 1, 2]), np.array([3, 4, 5])]
+    >>> figs = plot_states(kf1, groups=groups)
+
+    Close plots
+    >>> import matplotlib.pyplot as plt
+    >>> for fig in figs:
+    ...     plt.close(fig)
+
+    """
     if fields is None:
         fields = {"state": "State Estimates"}
     out = plot_covariance(  # type: ignore[call-overload, misc]

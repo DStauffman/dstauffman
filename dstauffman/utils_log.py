@@ -75,13 +75,21 @@ def fix_rollover(
         Axes to unroll over
     check_accel : bool, optional, default is False
         Whether to check the second derivative for acceleration rollovers
-    **kwargs, from {"num_iters", "return_stats", "inplace", "hardmax"}
-        Additional keyword arguments to be passed to remove outliers function
+    **kwargs : dict
+        Additional keyword arguments to pass to `remove_outliers` when check_accel is True, from
+        {"num_iters", "inplace", "hardmax"}
 
     Returns
     -------
     out : ndarray
         Data with the rollovers removed
+
+    Raises
+    ------
+    AssertionError
+        If an axis is specified and the data is not 2D
+    ValueError
+        If the axis is not 0 or 1, or no axis is specified and the data is not 1D
 
     Notes
     -----

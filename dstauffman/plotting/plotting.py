@@ -212,7 +212,44 @@ _Plotter: bool = True
 
 # %% Classes - Opts
 class Opts(Frozen):
-    r"""Optional plotting configurations."""
+    r"""
+    Optional plotting configurations.
+
+    Parameters
+    ----------
+    *args : class Opts, optional
+        Existing options to copy the values from
+    **kwargs : dict
+        Names and values of any options to change from their defaults
+
+    Raises
+    ------
+    ValueError
+        If any option doesn't exist
+    TypeError
+        If any positional argument is not an instance of Opts
+
+    Notes
+    -----
+    #.  See `Opts.__init__` for a description of all the options.
+
+    Examples
+    --------
+    >>> from dstauffman.plotting import Opts
+    >>> opts = Opts(case_name="Baseline", save_plot=True)
+    >>> opts.show_rms = False
+    >>> opts.pprint_non_defaults()
+    Opts
+     case_name = Baseline
+     save_plot = True
+     show_rms  = False
+
+    Make a copy that also changes one of the options
+    >>> opts2 = Opts(opts, case_name="Trial 1")
+    >>> print(opts2.case_name)
+    Trial 1
+
+    """
 
     def __init__(self, *args: Opts | None, **kwargs: Unpack[_OptsKwargs]) -> None:
         r"""
@@ -329,12 +366,59 @@ class Opts(Frozen):
         return new
 
     def get_names(self, ix: int) -> str:
-        r"""Get the specified name from the list."""
+        r"""
+        Get the specified name from the list, or an empty string if there isn't one.
+
+        Parameters
+        ----------
+        ix : int
+            Index into the list of names
+
+        Returns
+        -------
+        name : str
+            Name at the given index
+
+        Examples
+        --------
+        >>> from dstauffman.plotting import Opts
+        >>> opts = Opts(names=["Truth", "Estimate"])
+        >>> print(opts.get_names(1))
+        Estimate
+
+        """
         name = self.names[ix] if hasattr(self, "names") and len(self.names) >= ix + 1 else ""
         return name
 
     def get_name_one_and_two(self, kwargs: _NameKwargs, *, kf1: _Gnds = None, kf2: _Gnds = None) -> tuple[str, str]:
-        r"""Get the first and second names from kwargs, or class names, or this opts structure."""
+        r"""
+        Get the first and second names from kwargs, or class names, or this opts structure.
+
+        Parameters
+        ----------
+        kwargs : dict
+            Keyword arguments to look for "name_one" and "name_two" in, which are removed if found
+        kf1 : class Kf or KfInnov, optional
+            First data structure, whose name is used if it's not in kwargs
+        kf2 : class Kf or KfInnov, optional
+            Second data structure, whose name is used if it's not in kwargs
+
+        Returns
+        -------
+        name_one : str
+            First name
+        name_two : str
+            Second name
+
+        Examples
+        --------
+        >>> from dstauffman.plotting import Opts
+        >>> opts = Opts(names=["Truth", "Estimate"])
+        >>> kwargs = {"name_two": "Override"}
+        >>> print(opts.get_name_one_and_two(kwargs))
+        ('Truth', 'Override')
+
+        """
         name_one = kwargs.pop("name_one", kf1.name if kf1 is not None and bool(kf1.name) else self.get_names(0))
         name_two = kwargs.pop("name_two", kf2.name if kf2 is not None and bool(kf2.name) else self.get_names(1))
         return (name_one, name_two)
@@ -342,6 +426,11 @@ class Opts(Frozen):
     def get_date_zero_str(self, date: dt.datetime | list[int] | None = None) -> str:
         r"""
         Gets a string representation of date_zero, typically used to print on an X axis.
+
+        Parameters
+        ----------
+        date : datetime.datetime or list of int, optional
+            Date to use instead of date_zero, where a list has the year, month, day, etc.
 
         Returns
         -------
@@ -372,7 +461,29 @@ class Opts(Frozen):
         return start_date
 
     def get_time_limits(self) -> tuple[_Time, _Time, _Time, _Time]:
-        r"""Returns the display and RMS limits in the current time units."""
+        r"""
+        Returns the display and RMS limits in the current time units.
+
+        Returns
+        -------
+        disp_xmin : float or datetime
+            Minimum time to display on plot
+        disp_xmax : float or datetime
+            Maximum time to display on plot
+        rms_xmin : float or datetime
+            Minimum time from which to begin RMS calculations
+        rms_xmax : float or datetime
+            Maximum time from which to end RMS calculations
+
+        Examples
+        --------
+        >>> from dstauffman.plotting import Opts
+        >>> opts = Opts(disp_xmin=0.0, disp_xmax=7200.0, time_base="sec", time_unit="hr")
+        >>> disp_xmin, disp_xmax, rms_xmin, rms_xmax = opts.get_time_limits()
+        >>> print(disp_xmax)
+        2.0
+
+        """
 
         def _convert(value: _Time) -> _Time:
             if value is not None and isfinite(value):  # type: ignore[arg-type]
@@ -389,7 +500,33 @@ class Opts(Frozen):
         return (disp_xmin, disp_xmax, rms_xmin, rms_xmax)
 
     def convert_dates(self, form: str, old_form: str = "sec", numpy_form: str = "datetime64[ns]") -> Opts:
-        r"""Converts between double and datetime representations."""
+        r"""
+        Converts the display and RMS limits between numeric and date representations, modifying the instance in place.
+
+        Parameters
+        ----------
+        form : str, from {"datetime", "numpy", "sec"}
+            Desired form for the limits
+        old_form : str, optional, default is "sec"
+            Current form of the limits
+        numpy_form : str, optional, default is "datetime64[ns]"
+            Type to use for numpy dates
+
+        Returns
+        -------
+        class Opts
+            This same instance
+
+        Examples
+        --------
+        >>> from dstauffman.plotting import Opts
+        >>> import datetime as dt
+        >>> opts = Opts(date_zero=dt.datetime(2026, 1, 1), disp_xmin=0.0, disp_xmax=3600.0)
+        >>> _ = opts.convert_dates("datetime")
+        >>> print(opts.disp_xmax)
+        2026-01-01 01:00:00
+
+        """
         assert form in {"datetime", "numpy", "sec"}, f'Unexpected form of "{form}".'
         self.time_base = form
         self.time_unit = form
@@ -408,7 +545,31 @@ class Opts(Frozen):
         return self
 
     def pprint_non_defaults(self, return_text: bool = False, **kwargs: Any) -> str | None:
-        r"""Displays only the non-default values within the structure."""
+        r"""
+        Displays only the non-default values within the structure.
+
+        Parameters
+        ----------
+        return_text : bool, optional, default is False
+            Whether to return the text
+        **kwargs : dict
+            Additional arguments to pass to `pprint_dict`, such as {"name", "indent", "align", "disp", "exclude"}
+
+        Returns
+        -------
+        str
+            Text that was displayed, only returned if return_text is True
+
+        Examples
+        --------
+        >>> from dstauffman.plotting import Opts
+        >>> opts = Opts(case_name="Baseline", save_plot=True)
+        >>> opts.pprint_non_defaults()
+        Opts
+         case_name = Baseline
+         save_plot = True
+
+        """
         # create default for comparison
         nom = self.__class__()
         # initialize a structure to hold the non-defaults
@@ -856,6 +1017,11 @@ def plot_correlation_matrix(
     fig : class matplotlib.figure.Figure
         Figure handle
 
+    Raises
+    ------
+    ValueError
+        If the number of labels doesn't match the size of the data
+
     Notes
     -----
     #.  Written by David C. Stauffer in July 2015.
@@ -863,30 +1029,11 @@ def plot_correlation_matrix(
     Examples
     --------
     >>> from dstauffman.plotting import plot_correlation_matrix
-    >>> from dstauffman import unit
     >>> import numpy as np
     >>> import matplotlib.pyplot as plt
-    >>> data = unit(np.random.default_rng().random((10, 10)), axis=0)
-    >>> labels = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]
-    >>> units = "m"
-    >>> opts = None
-    >>> matrix_name = "Correlation Matrix"
-    >>> cmin = 0
-    >>> cmax = 1
-    >>> xlabel = ""
-    >>> ylabel = ""
-    >>> plot_lower_only = True
-    >>> label_values = True
-    >>> x_lab_rot = 90
-    >>> colormap = None
-    >>> plot_border = None
-    >>> leg_scale = "centi"
-    >>> fig_ax = None
-    >>> skip_setup_plots = False
-    >>> fig = plot_correlation_matrix(data, labels, units=units, opts=opts, matrix_name=matrix_name, \
-    ...     cmin=cmin, cmax=cmax, xlabel=xlabel, ylabel=ylabel, plot_lower_only=plot_lower_only, \
-    ...     label_values=label_values, x_lab_rot=x_lab_rot, colormap=colormap, plot_border=plot_border, \
-    ...     leg_scale=leg_scale, fig_ax=fig_ax, skip_setup_plots=skip_setup_plots)
+    >>> data = np.array([[1.0, 0.5, -0.2], [0.5, 1.0, 0.1], [-0.2, 0.1, 1.0]])
+    >>> labels = ["Bias", "Scale", "Drift"]
+    >>> fig = plot_correlation_matrix(data, labels, cmin=-1, label_values=True)
 
     Close plot
     >>> plt.close(fig)
@@ -1052,6 +1199,11 @@ def plot_bar_breakdown(
     -------
     figs : list of class matplotlib.figure.Figure
         Figure handles
+
+    Raises
+    ------
+    NotImplementedError
+        If data_as_rows is False, as that isn't implemented yet
 
     Notes
     -----
@@ -1249,6 +1401,11 @@ def plot_histogram(  # noqa: C901
     -------
     fig : class matplotlib.figure.Figure
         Figure handle
+
+    Raises
+    ------
+    ValueError
+        If asking for the CDF from counts instead of data, without rounding to the bin edges
 
     Notes
     -----
@@ -1567,6 +1724,11 @@ def save_zoomed_version(
         String to post-pend to the end of the title
     opts : class Opts, optional
         Additional plotting options, for this giving whether to save, where and what form
+
+    Raises
+    ------
+    ValueError
+        If the scale factor for a second Y axis can't be determined
 
     Examples
     --------

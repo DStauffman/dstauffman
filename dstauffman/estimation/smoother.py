@@ -136,29 +136,39 @@ def bf_smoother(kf_record: KfRecord, lambda_bar: _N | None = None, LAMBDA_bar: _
 
     Examples
     --------
+    Run a Kalman filter that estimates a constant from a few noisy measurements
     >>> from dstauffman.aerospace import KfRecord
-    >>> from dstauffman.estimation import bf_smoother
+    >>> from dstauffman.estimation import bf_smoother, calculate_kalman_gain, update_covariance
     >>> import numpy as np
-    >>> num_points = 5
-    >>> num_states = 6
-    >>> num_axes = 2
-    >>> stm = np.eye(num_states, order="F")
-    >>> P = np.eye(num_states, order="F")
-    >>> H = np.ones((num_axes, num_states), order="F")
-    >>> Pz = np.eye(num_axes, num_axes, order="F")
-    >>> K = np.ones((num_states, num_axes), order="F")
-    >>> z = np.ones(num_axes)
-    >>> lambda_bar_final = np.ones(num_states)
-    >>> kf_record = KfRecord(num_points=num_points, num_active=num_states, num_states=num_states, num_axes=num_axes)
-    >>> for i in range(num_points):
-    ...     kf_record.time[i] = float(num_points)
-    ...     kf_record.stm[:, :, i] = stm
+    >>> meas = np.array([[5.1, 4.8, 5.3, 4.9]])
+    >>> x = np.zeros(1)
+    >>> P = np.array([[100.0]])
+    >>> H = np.array([[1.0]])
+    >>> R = np.array([[1.0]])
+    >>> state = np.empty((1, 4))
+    >>> kf_record = KfRecord(num_points=4, num_active=1, num_states=1, num_axes=1)
+    >>> for i in range(4):
+    ...     z = meas[:, i] - H @ x
+    ...     K, Pz = calculate_kalman_gain(P, H, R, return_innov_cov=True)
+    ...     x = x + K @ z
+    ...     P = update_covariance(P, K, H, inplace=False)
+    ...     state[:, i] = x
+    ...     kf_record.time[i] = float(i)
+    ...     kf_record.stm[:, :, i] = np.eye(1)
     ...     kf_record.P[:, :, i] = P
     ...     kf_record.H[:, :, i] = H
     ...     kf_record.Pz[:, :, i] = Pz
     ...     kf_record.K[:, :, i] = K
     ...     kf_record.z[:, i] = z
-    >>> (x_delta, lambda_bar_initial, LAMBDA_bar_initial) = bf_smoother(kf_record)
+    >>> with np.printoptions(precision=4):
+    ...     print(state)
+    [[5.0495 4.9254 5.0498 5.0125]]
+
+    Smooth the results, where every point now has the benefit of all the measurements
+    >>> (x_delta, lambda_bar, LAMBDA_bar) = bf_smoother(kf_record)
+    >>> with np.printoptions(precision=4):
+    ...     print(state + x_delta)
+    [[5.0125 5.0125 5.0125 5.0125]]
 
     """
     # % Assertions for typing

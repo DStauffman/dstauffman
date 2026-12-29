@@ -165,6 +165,11 @@ def get_parameter(param: Any, names: list[str]) -> list[Any]:
     values : list
         Desired values from within param
 
+    Raises
+    ------
+    ValueError
+        If any name is not a valid parameter
+
     Examples
     --------
     >>> from dstauffman.estimation import get_parameter
@@ -209,6 +214,11 @@ def set_parameter(param: Any, names: list[str], values: list[Any]) -> None:
         Names of the parameters you want to set
     values : list
         Values of the parameters you want to set
+
+    Raises
+    ------
+    ValueError
+        If any name is not a valid parameter
 
     Examples
     --------

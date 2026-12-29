@@ -41,7 +41,28 @@ logger = logging.getLogger(__name__)
 
 # %% Classes - MultipassExceptionWrapper
 class MultipassExceptionWrapper:
-    r"""Exception wrapper that can pass through multiprocessing calls and back to main."""
+    r"""
+    Exception wrapper that can pass through multiprocessing calls and back to main.
+
+    Parameters
+    ----------
+    ee : class BaseException
+        Exception to save, along with its traceback
+
+    Examples
+    --------
+    >>> from dstauffman import MultipassExceptionWrapper
+    >>> try:
+    ...     raise ValueError("Something went wrong.")
+    ... except ValueError as err:
+    ...     saved = MultipassExceptionWrapper(err)
+    >>> try:
+    ...     saved.re_raise()
+    ... except ValueError as err:
+    ...     print(err)
+    Something went wrong.
+
+    """
 
     def __init__(self, ee: BaseException) -> None:
         # save exception
@@ -51,7 +72,28 @@ class MultipassExceptionWrapper:
         self.tb: TracebackType | None = sys.exc_info()[2]
 
     def re_raise(self) -> None:
-        r"""Re-raise a previously saved exception and traceback."""
+        r"""
+        Re-raise a previously saved exception and traceback.
+
+        Raises
+        ------
+        BaseException
+            The saved exception, whatever type it is
+
+        Examples
+        --------
+        >>> from dstauffman import MultipassExceptionWrapper
+        >>> try:
+        ...     raise ValueError("Something went wrong.")
+        ... except ValueError as err:
+        ...     saved = MultipassExceptionWrapper(err)
+        >>> try:
+        ...     saved.re_raise()
+        ... except ValueError as err:
+        ...     print(err)
+        Something went wrong.
+
+        """
         raise self.ee.with_traceback(self.tb)
 
 

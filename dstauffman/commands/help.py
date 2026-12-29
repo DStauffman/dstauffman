@@ -32,6 +32,11 @@ def print_help(help_file: Path | None = None) -> int:
     r"""
     Prints the contents of the README.rst file.
 
+    Parameters
+    ----------
+    help_file : class pathlib.Path, optional
+        Name of the file to print, default is the README.rst file
+
     Returns
     -------
     return_code : int

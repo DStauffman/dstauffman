@@ -88,6 +88,11 @@ def convert_monthly_to_annual_probability(monthly: _N) -> _N:
     annual : numpy.ndarray
         annual probabilities, 0 <= annual <= 1
 
+    Raises
+    ------
+    ValueError
+        If any probabilities are outside of the [0, 1] range
+
     Examples
     --------
     >>> from dstauffman import convert_monthly_to_annual_probability
@@ -138,6 +143,11 @@ def prob_to_rate(prob: float | _N, time: float = 1) -> float | _N:
     -------
     rate : numpy.ndarray
         Equivalent annual rate for the given probability and time
+
+    Raises
+    ------
+    ValueError
+        If any probabilities are outside of the [0, 1] range
 
     Notes
     -----
@@ -200,6 +210,11 @@ def rate_to_prob(rate: float | _N, time: float = 1) -> float | _N:
     -------
     prob : numpy.ndarray
         Equivalent probability of event happening over the given time
+
+    Raises
+    ------
+    ValueError
+        If any rates are negative
 
     Notes
     -----

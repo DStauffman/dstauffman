@@ -159,7 +159,51 @@ def plot_bpe_results(
     plots: dict[str, bool] | None = None,
     **kwargs: Unpack[_BpeKwArgs],
 ) -> _Figs:
-    r"""Plot the results of estimation."""
+    r"""
+    Plot the results of estimation.
+
+    Parameters
+    ----------
+    bpe_results : class BpeResults
+        Batch parameter estimator results
+    opts : class Opts, optional
+        Plotting options
+    skip_setup_plots : bool, optional, default is False
+        Whether to skip the setup_plots step
+    plots : dict[str, bool], optional
+        Which plots to make, from {"innovs", "convergence", "correlation", "info_svd", "covariance"}, default is none of them
+    **kwargs : dict
+        Additional keyword arguments, where "colormap" is used for all the plots, and the rest are only used for the innovations
+
+    Returns
+    -------
+    figs : list of class matplotlib.figure.Figure
+        Figure handles
+
+    Raises
+    ------
+    ValueError
+        If any of the plots is not one of the allowed options
+
+    Examples
+    --------
+    >>> from dstauffman.plotting import plot_bpe_results
+    >>> from dstauffman.estimation import BpeResults
+    >>> import numpy as np
+    >>> bpe_results = BpeResults()
+    >>> bpe_results.param_names = [b"slope", b"offset"]
+    >>> bpe_results.costs = [100.0, 10.0, 1.0]
+    >>> bpe_results.correlation = np.array([[1.0, -0.8], [-0.8, 1.0]])
+    >>> figs = plot_bpe_results(bpe_results, plots={"convergence": True, "correlation": True})
+    >>> print(len(figs))
+    2
+
+    Close plots
+    >>> import matplotlib.pyplot as plt
+    >>> for fig in figs:
+    ...     plt.close(fig)
+
+    """
     # hard-coded options
     label_values = False
 

@@ -43,7 +43,23 @@ def _print_bad_command(command: str) -> None:
 
 # %% Functions - main
 def main() -> int:
-    r"""Main function called when executed using the command line api."""
+    r"""
+    Main function called when executed using the command line api.
+
+    Notes
+    -----
+    #.  This always exits python, using the return code of the command.
+
+    Examples
+    --------
+    >>> from contextlib import suppress
+    >>> from unittest.mock import patch
+    >>> from dstauffman.parser import main
+    >>> with patch("sys.argv", ["dcs", "bad"]), suppress(SystemExit):
+    ...     main()
+    Command "bad" is not understood.
+
+    """
     try:
         command, args = parse_wrapper(sys.argv[1:])
     except ValueError:
@@ -55,7 +71,37 @@ def main() -> int:
 
 # %% Functions - parse_wrapper
 def parse_wrapper(args: list[str]) -> tuple[str, argparse.Namespace]:
-    r"""Wrapper function to parse out the command name from the rest of the arguments."""
+    r"""
+    Wrapper function to parse out the command name from the rest of the arguments.
+
+    Parameters
+    ----------
+    args : list of str
+        Command line arguments, starting with the name of the command, default is the help command
+
+    Returns
+    -------
+    command : str
+        Name of the command
+    parsed_args : class argparse.Namespace
+        Parsed arguments for the command
+
+    Raises
+    ------
+    ValueError
+        If the command is not valid
+
+    Examples
+    --------
+    >>> from dstauffman import parse_wrapper
+    >>> command, args = parse_wrapper(["tests", "--docstrings"])
+    >>> print(command)
+    tests
+
+    >>> print(args.docstrings)
+    True
+
+    """
     # check for no command option
     command = args[0] if len(args) >= 1 else "help"
     # check for alternative forms of help with the base dcs command
@@ -85,6 +131,11 @@ def parse_commands(command: str, args: list[str]) -> argparse.Namespace:
     parsed_args : class argparse.Namespace
         Parsed arguments ready to be passed to command to execute
 
+    Raises
+    ------
+    ValueError
+        If the command is not valid
+
     Examples
     --------
     >>> from dstauffman import parse_commands
@@ -110,7 +161,31 @@ def parse_commands(command: str, args: list[str]) -> argparse.Namespace:
 
 # %% Functions - execute_command
 def execute_command(command: str, args: argparse.Namespace) -> int:
-    r"""Executes the given command."""
+    r"""
+    Executes the given command.
+
+    Parameters
+    ----------
+    command : str
+        Name of the command to execute
+    args : class argparse.Namespace
+        Parsed arguments for the command
+
+    Returns
+    -------
+    rc : int
+        Return code, where zero is for success
+
+    Examples
+    --------
+    >>> from dstauffman import execute_command
+    >>> from argparse import Namespace
+    >>> rc = execute_command("bad", Namespace())
+    Command "bad" is not understood.
+    >>> print(rc != 0)
+    True
+
+    """
     # delayed import of commands
     from dstauffman import commands  # pylint: disable=import-outside-toplevel  # noqa: PLC0415
 
@@ -141,6 +216,11 @@ def process_command_line_options(log_start: bool | str | None = None) -> _Flags:
     -------
     flags : dataclass _Flags
         Flags equivalent to the command line arguments
+
+    Raises
+    ------
+    ValueError
+        If the logging level is not valid
 
     Notes
     -----

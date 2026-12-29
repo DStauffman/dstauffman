@@ -107,6 +107,20 @@ def get_ymd_from_np(date: _NPDates) -> tuple[_I, _I, _I]:
     r"""
     Gets the year, month, and day for a given numpy datetime64.
 
+    Parameters
+    ----------
+    date : numpy.datetime64 or (N, ) ndarray of datetime64
+        Date
+
+    Returns
+    -------
+    year : (N, ) ndarray of int
+        Year
+    month : (N, ) ndarray of int
+        Month, from 1 to 12
+    day : (N, ) ndarray of int
+        Day of the month, from 1 to 31
+
     Notes
     -----
     #.  This functionality should absolutely already be included within numpy.
@@ -494,6 +508,13 @@ def convert_date(  # noqa: C901
     out : as `form`
         Date in new desired form
 
+    Raises
+    ------
+    ValueError
+        If a form isn't one of the allowed options, or date_zero is needed, but isn't a datetime
+    RuntimeError
+        If using the matplotlib form and it is not installed
+
     Notes
     -----
     #.  Can handle NaNs, NaTs, and Infs
@@ -792,7 +813,7 @@ def get_delta_time_str(
     format_ : str
         Format used to display the results
 
-    Results
+    Returns
     -------
     str
         Duration as a string

@@ -69,10 +69,15 @@ def calculate_kalman_gain(
     --------
     >>> from dstauffman.estimation import calculate_kalman_gain
     >>> import numpy as np
-    >>> P = 1e-3 * np.eye(5)
-    >>> H = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0.5], [0, 0, 0.1]]).T
-    >>> R = 0.5 * np.eye(3)
+    >>> P = np.diag([4.0, 1.0, 0.5])
+    >>> H = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    >>> R = np.diag([1.0, 3.0])
     >>> K = calculate_kalman_gain(P, H, R)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(K)
+    [[0.8  0.  ]
+     [0.   0.25]
+     [0.   0.  ]]
 
     """
     # calculate the innovation covariance
@@ -87,7 +92,43 @@ def calculate_kalman_gain(
 
 @ncjit
 def calculate_kalman_gain_opt(P: _M, H: _M, R: _M) -> tuple[_M, _M]:
-    r"""Calculate the Kalman gain, in a way optimized for use with numba."""
+    r"""
+    Calculate the Kalman gain, in a way optimized for use with numba.
+
+    Parameters
+    ----------
+    P : (N, N) ndarray
+        Covariance matrix
+    H : (A, N) ndarray
+        Measurement update matrix
+    R : (A, A) ndarray
+        Measurement noise matrix
+
+    Returns
+    -------
+    K : (N, A) ndarray
+        Kalman gain matrix
+    Pz : (A, A) ndarray
+        Innovation covariance matrix
+
+    See Also
+    --------
+    calculate_kalman_gain : More general version that isn't compiled.
+
+    Examples
+    --------
+    >>> from dstauffman.estimation import calculate_kalman_gain_opt
+    >>> import numpy as np
+    >>> P = np.diag(np.array([4.0, 1.0]))
+    >>> H = np.eye(2)
+    >>> R = np.diag(np.array([1.0, 3.0]))
+    >>> K, Pz = calculate_kalman_gain_opt(P, H, R)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(K)
+    [[0.8  0.  ]
+     [0.   0.25]]
+
+    """
     Pz = H @ P @ H.T + R
     K = mat_divide(Pz.T, (P @ H.T).T).T
     return (K, Pz)
@@ -224,6 +265,11 @@ def calculate_delta_state(K: _M, z: _N) -> _N:
     z : (A, ) ndarray
         Kalman Filter innovation
 
+    Returns
+    -------
+    dx : (N, ) ndarray
+        Delta state
+
     Notes
     -----
     #.  Written by David C. Stauffer in September 2020.
@@ -292,7 +338,38 @@ def propagate_covariance(P: _M, phi: _M, Q: _M, *, gamma: _M | None = None, inpl
 
 @ncjit
 def propagate_covariance_opt(P: _M, phi: _M, Q: _M, gamma: _M | None = None) -> None:
-    r"""Propagate the covariance in time, in a way optimized for use with numba."""
+    r"""
+    Propagate the covariance in time, in a way optimized for use with numba.
+
+    Parameters
+    ----------
+    P : (N, N) ndarray
+        Covariance matrix, which is updated in place
+    phi : (N, N) ndarray
+        State transition matrix
+    Q : (N, N) ndarray, or (M, M) if using gamma
+        Process noise matrix
+    gamma : (N, M) ndarray, optional
+        Shaping matrix that maps the M process noise terms to the N states, default is for Q to apply directly
+
+    See Also
+    --------
+    propagate_covariance : More general version that isn't compiled.
+
+    Examples
+    --------
+    >>> from dstauffman.estimation import propagate_covariance_opt
+    >>> import numpy as np
+    >>> P = 1e-3 * np.eye(2)
+    >>> phi = np.eye(2)
+    >>> Q = np.diag(np.array([1e-3, 4e-3]))
+    >>> propagate_covariance_opt(P, phi, Q)
+    >>> with np.printoptions(precision=6):
+    ...     print(P)
+    [[0.002 0.   ]
+     [0.    0.005]]
+
+    """
     if gamma is None:
         P[:] = phi @ P @ phi.T + Q
     else:
@@ -347,7 +424,35 @@ def update_covariance(P: _M, K: _M, H: _M, *, inplace: bool = True) -> _M:
 
 @ncjit
 def update_covariance_opt(P: _M, K: _M, H: _M) -> None:
-    r"""Update the covariance for a given measurement, in a way optimized for use with numba."""
+    r"""
+    Update the covariance for a given measurement, in a way optimized for use with numba.
+
+    Parameters
+    ----------
+    P : (N, N) ndarray
+        Covariance matrix, which is updated in place
+    K : (N, A) ndarray
+        Kalman gain matrix
+    H : (A, N) ndarray
+        Measurement update matrix
+
+    See Also
+    --------
+    update_covariance : More general version that isn't compiled.
+
+    Examples
+    --------
+    >>> from dstauffman.estimation import update_covariance_opt
+    >>> import numpy as np
+    >>> P = np.diag(np.array([4.0, 1.0]))
+    >>> K = np.diag(np.array([0.75, 0.25]))
+    >>> H = np.eye(2)
+    >>> update_covariance_opt(P, K, H)
+    >>> print(P)
+    [[1.   0.  ]
+     [0.   0.75]]
+
+    """
     P[:] = (np.eye(P.shape[0], P.shape[1]) - K @ H) @ P
 
 

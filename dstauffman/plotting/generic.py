@@ -447,50 +447,89 @@ def make_time_plot(
     r"""
     Generic data versus time plotting routine.
 
+    Parameters
+    ----------
+    description : str
+        Name of the data being plotted, used as the plot title and window name
+    time : array_like, or list of array_like
+        Time vector, or a list with a time vector for each channel
+    data : array_like, or list of array_like
+        Data to plot, as a vector, a 2D array of channels by time (see `data_as_rows`), or a list of vectors
+    name : str, optional
+        Name to put before the elements in the legend
+    elements : list of str, optional
+        Name of each channel, default is "Channel 1", "Channel 2", etc.
+    units : str, optional
+        Units of the data
+    time_units : str, optional, default is "sec"
+        Units of the time vector, use "datetime" or "numpy" for dates
+    start_date : str, optional
+        Text to put after the time units on the X axis, usually the date of time zero
+    rms_xmin : float or datetime, optional
+        Initial time to include in the RMS (or mean) calculation
+    rms_xmax : float or datetime, optional
+        Final time to include in the RMS (or mean) calculation
+    disp_xmin : float or datetime, optional
+        Initial time to display
+    disp_xmax : float or datetime, optional
+        Final time to display
+    single_lines : bool, optional, default is False
+        Whether to plot each channel on its own axis
+    colormap : str or matplotlib.colors.Colormap, optional
+        Colors to use for the channels
+    use_mean : bool, optional, default is False
+        Whether to use the mean instead of the RMS in the legend
+    plot_zero : bool, optional, default is False
+        Whether to always include zero on the Y axis
+    show_rms : bool, optional, default is True
+        Whether to calculate the RMS (or mean) and show it in the legend
+    legend_loc : str, optional, default is "best"
+        Location of the legend, use "none" to not have one
+    second_units : str, float or (str, float), optional
+        Units for a second Y axis, as a metric prefix like "micro", a scale factor, or a new label and scale factor
+    leg_scale : str, float or (str, float), optional
+        Units for the values in the legend, with the same options as `second_units`, which is what it uses by default
+    ylabel : str or list of str, optional
+        Label for the Y axis, or for each axis, default is to build it from the description and units
+    ylims : (float, float), optional
+        Limits for the Y axis
+    data_as_rows : bool, optional, default is True
+        Whether each row of a 2D array is a channel, otherwise each column is
+    extra_plotter : callable, optional
+        Function to add more information to the plots, called as `extra_plotter(fig=fig, ax=ax)`, see `ExtraPlotter`
+    use_zoh : bool, optional, default is False
+        Whether to hold each value until the next point (zero-order hold), instead of connecting them with sloped lines
+    label_vert_lines : bool, optional, default is True
+        Whether to include the vertical lines for the RMS start and stop times in the legend
+    use_datashader : bool, optional, default is False
+        Whether to use datashader when there are more than 2000 points
+    fig_ax : tuple of (fig, ax) tuples, optional
+        Existing figures and axes to use, with one pair for each channel
+    plot_type : str, optional, from {"time", "scatter"}
+        Whether to connect the points with lines, or only show the points
+
     Returns
     -------
     fig : class matplotlib.Figure
         figure handle
 
+    Raises
+    ------
+    AssertionError
+        If the number of elements doesn't match the number of channels, or the data has more than two dimensions
+    ValueError
+        If plot_type is not one of the allowed options
+
     Examples
     --------
     >>> from dstauffman.plotting import make_time_plot
     >>> import numpy as np
-    >>> description      = "Values vs Time"
-    >>> time             = np.arange(-10., 10.1, 0.1)
-    >>> data             = time + np.cos(time)
-    >>> name             = ""
-    >>> elements         = None
-    >>> units            = ""
-    >>> time_units       = "sec"
-    >>> start_date       = ""
-    >>> rms_xmin         = -np.inf
-    >>> rms_xmax         = np.inf
-    >>> disp_xmin        = -np.inf
-    >>> disp_xmax        = np.inf
-    >>> single_lines     = False
-    >>> colormap         = "Paired"
-    >>> use_mean         = False
-    >>> plot_zero        = False
-    >>> show_rms         = True
-    >>> legend_loc       = "best"
-    >>> second_units     = None
-    >>> leg_scale        = None
-    >>> ylabel           = None
-    >>> data_as_rows     = True
-    >>> extra_plotter    = None
-    >>> use_zoh          = False
-    >>> label_vert_lines = True
-    >>> use_datashader   = False
-    >>> fig_ax           = None
-    >>> fig = make_time_plot(description, time, data, name=name, elements=elements, units=units, \
-    ...     time_units=time_units, start_date=start_date, rms_xmin=rms_xmin, rms_xmax=rms_xmax, \
-    ...     disp_xmin=disp_xmin, disp_xmax=disp_xmax, single_lines=single_lines, colormap=colormap, \
-    ...     use_mean=use_mean, plot_zero=plot_zero, show_rms=show_rms, legend_loc=legend_loc, \
-    ...     second_units=second_units, leg_scale=leg_scale, ylabel=ylabel, data_as_rows=data_as_rows, \
-    ...     extra_plotter=extra_plotter, use_zoh=use_zoh, label_vert_lines=label_vert_lines, \
-    ...     use_datashader=use_datashader, fig_ax=fig_ax)
+    >>> description = "Position Error"
+    >>> time = np.arange(0.0, 10.1, 0.1)
+    >>> data = 1e-3 * np.vstack((np.sin(time), np.cos(time)))
+    >>> fig = make_time_plot(description, time, data, elements=["X", "Y"], units="m", second_units="milli")
 
+    Close plot
     >>> import matplotlib.pyplot as plt
     >>> plt.close(fig)
 
@@ -718,12 +757,97 @@ def make_difference_plot(  # noqa: C901
 
     Plots two vector histories over time, along with a difference from one another.
 
+    Parameters
+    ----------
+    description : str
+        Name of the data being plotted, used as the plot title and window name
+    time_one : array_like, or list of array_like
+        Time vector for the first set of data
+    time_two : array_like, or list of array_like
+        Time vector for the second set of data
+    data_one : array_like, or list of array_like
+        First set of data, as a vector, a 2D array of channels by time (see `data_as_rows`), or a list of vectors
+    data_two : array_like, or list of array_like
+        Second set of data, in the same form as the first
+    name_one : str, optional
+        Name of the first set of data
+    name_two : str, optional
+        Name of the second set of data
+    elements : list of str, optional
+        Name of each channel, default is "Channel 1", "Channel 2", etc.
+    units : str, optional
+        Units of the data
+    time_units : str, optional, default is "sec"
+        Units of the time vector, use "datetime" or "numpy" for dates
+    start_date : str, optional
+        Text to put after the time units on the X axis, usually the date of time zero
+    rms_xmin : float or datetime, optional
+        Initial time to include in the RMS (or mean) calculation
+    rms_xmax : float or datetime, optional
+        Final time to include in the RMS (or mean) calculation
+    disp_xmin : float or datetime, optional
+        Initial time to display
+    disp_xmax : float or datetime, optional
+        Final time to display
+    make_subplots : bool, optional, default is True
+        Whether to put the values and differences on one figure, instead of using separate ones
+    single_lines : bool or (bool, bool), optional, default is False
+        Whether to plot each channel on its own axis, optionally given separately for the values and the differences
+    colormap : str or matplotlib.colors.Colormap, optional
+        Colors to use for the channels
+    use_mean : bool, optional, default is False
+        Whether to use the mean instead of the RMS in the legend
+    plot_zero : bool, optional, default is False
+        Whether to always include zero on the Y axis
+    show_rms : bool, optional, default is True
+        Whether to calculate the RMS (or mean) and show it in the legend
+    legend_loc : str, optional, default is "best"
+        Location of the legend, use "none" to not have one
+    show_extra : bool, optional, default is True
+        Whether to mark the points on the difference plot that are only in one of the two time vectors
+    second_units : str, float or (str, float), optional
+        Units for a second Y axis, as a metric prefix like "micro", a scale factor, or a new label and scale factor
+    leg_scale : str, float or (str, float), optional
+        Units for the values in the legend, with the same options as `second_units`, which is what it uses by default
+    ylabel : str or list of str, optional
+        Label for the Y axis, or for each axis, default is to build it from the description and units
+    ylims : (float, float), optional
+        Limits for the Y axis
+    data_as_rows : bool, optional, default is True
+        Whether each row of a 2D array is a channel, otherwise each column is
+    tolerance : float or numpy.timedelta64, optional, default is zero
+        How close two times must be to be considered the same point
+    return_err : bool, optional, default is False
+        Whether to also return the RMS (or mean) values
+    use_zoh : bool, optional, default is False
+        Whether to hold each value until the next point (zero-order hold), instead of connecting them with sloped lines
+    label_vert_lines : bool, optional, default is True
+        Whether to include the vertical lines for the RMS start and stop times in the legend
+    extra_plotter : callable, optional
+        Function to add more information to the plots, called as `extra_plotter(fig=fig, ax=ax)`, see `ExtraPlotter`
+    use_datashader : bool, optional, default is False
+        Whether to use datashader when there are more than 2000 points
+    fig_ax : tuple of (fig, ax) tuples, optional
+        Existing figures and axes to use, with one pair for each channel of values, then one for each channel of differences
+    diff_type : str, optional, from {"comp", "quat_comp", "quat_mag", "quat_all"}
+        What differences to plot, where "comp" is for each channel, and the others are for quaternions, with the angle about
+        each axis, the total angle, or both
+
     Returns
     -------
     figs : list of class matplotlib.figure.Figure
         figure handles
-    err : dict
-        Differences, only returned if return_err is True
+    err : dict[str, ndarray]
+        RMS (or mean) of the first data, second data and the difference, as {"one", "two", "diff"}, plus the "mag" of the total
+        angle for quaternions, only returned if return_err is True
+
+    Raises
+    ------
+    AssertionError
+        If the number of elements doesn't match the number of channels, or the data has more than two dimensions, or
+        the two sets of data have a different number of channels
+    NotImplementedError
+        If the channels within one set of data have different time vectors
 
     Notes
     -----
@@ -734,55 +858,18 @@ def make_difference_plot(  # noqa: C901
 
     Examples
     --------
-    >>> from dstauffman.plotting import make_difference_plot, get_nondeg_colorlists
+    >>> from dstauffman.plotting import get_nondeg_colorlists, make_difference_plot
     >>> import numpy as np
-    >>> import datetime as dt
-    >>> prng             = np.random.default_rng()
-    >>> description      = "example"
-    >>> time_one         = np.arange(11)
-    >>> time_two         = np.arange(2, 13)
-    >>> data_one         = 50e-6 * prng.random((2, 11))
-    >>> data_two         = data_one[:, [2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 1]] - 1e-6 * prng.random((2, 11))
-    >>> name_one         = "test1"
-    >>> name_two         = "test2"
-    >>> elements         = ["x", "y"]
-    >>> units            = "rad"
-    >>> time_units       = "sec"
-    >>> start_date       = ", t0 = " + str(dt.datetime.now())
-    >>> rms_xmin         = 1
-    >>> rms_xmax         = 10
-    >>> disp_xmin        = -2
-    >>> disp_xmax        = np.inf
-    >>> make_subplots    = True
-    >>> single_lines     = False
-    >>> colormap         = get_nondeg_colorlists(2)
-    >>> use_mean         = False
-    >>> plot_zero        = False
-    >>> show_rms         = True
-    >>> legend_loc       = "best"
-    >>> show_extra       = True
-    >>> second_units     = ("µrad", 1e6)
-    >>> leg_scale        = None
-    >>> ylabel           = None
-    >>> data_as_rows     = True
-    >>> tolerance        = 0
-    >>> return_err       = False
-    >>> use_zoh          = False
-    >>> label_vert_lines = True
-    >>> extra_plotter    = None
-    >>> use_datashader   = False
-    >>> fig_ax           = None
-    >>> diff_type        = "comp"
-    >>> figs = make_difference_plot(description, time_one, time_two, data_one, data_two, \
-    ...     name_one=name_one, name_two=name_two, elements=elements, units=units, \
-    ...     start_date=start_date, rms_xmin=rms_xmin, rms_xmax=rms_xmax, disp_xmin=disp_xmin, \
-    ...     time_units=time_units, disp_xmax=disp_xmax, make_subplots=make_subplots, \
-    ...     single_lines=single_lines, colormap=colormap, use_mean=use_mean, plot_zero=plot_zero, \
-    ...     show_rms=show_rms, legend_loc=legend_loc, show_extra=show_extra, \
-    ...     second_units=second_units, leg_scale=leg_scale, ylabel=ylabel, data_as_rows=data_as_rows, \
-    ...     tolerance=tolerance, return_err=return_err, use_zoh=use_zoh, \
-    ...     label_vert_lines=label_vert_lines, extra_plotter=extra_plotter, \
-    ...     use_datashader=use_datashader, fig_ax=fig_ax, diff_type=diff_type)
+    >>> description = "Attitude Error"
+    >>> time_one = np.arange(11)
+    >>> time_two = np.arange(2, 13)
+    >>> data_one = 50e-6 * np.vstack((np.sin(time_one), np.cos(time_one)))
+    >>> data_two = 50e-6 * np.vstack((np.sin(time_two), np.cos(time_two))) - 1e-6
+    >>> figs, err = make_difference_plot(description, time_one, time_two, data_one, data_two, name_one="Test 1", \
+    ...     name_two="Test 2", elements=["X", "Y"], units="rad", second_units="micro", \
+    ...     colormap=get_nondeg_colorlists(2), return_err=True)
+    >>> print(np.round(1e6 * err["diff"], 6))
+    [1. 1.]
 
     Close plots
     >>> import matplotlib.pyplot as plt
@@ -1204,12 +1291,78 @@ def make_quaternion_plot(
 
     Plots two quaternion histories over time, along with a difference from one another.
 
+    Parameters
+    ----------
+    description : str
+        Name of the data being plotted, used as the plot title and window name
+    time_one : array_like, or list of array_like
+        Time vector for the first set of data
+    time_two : array_like, or list of array_like
+        Time vector for the second set of data
+    quat_one : (4, N) ndarray
+        First quaternion history
+    quat_two : (4, M) ndarray
+        Second quaternion history
+    name_one : str, optional
+        Name of the first set of data
+    name_two : str, optional
+        Name of the second set of data
+    time_units : str, optional, default is "sec"
+        Units of the time vector, use "datetime" or "numpy" for dates
+    start_date : str, optional
+        Text to put after the time units on the X axis, usually the date of time zero
+    plot_components : bool, optional, default is True
+        Whether to plot the difference about each axis, instead of only the total angle
+    rms_xmin : float or datetime, optional
+        Initial time to include in the RMS (or mean) calculation
+    rms_xmax : float or datetime, optional
+        Final time to include in the RMS (or mean) calculation
+    disp_xmin : float or datetime, optional
+        Initial time to display
+    disp_xmax : float or datetime, optional
+        Final time to display
+    make_subplots : bool, optional, default is True
+        Whether to put the values and differences on one figure, instead of using separate ones
+    single_lines : bool or (bool, bool), optional, default is False
+        Whether to plot each channel on its own axis, optionally given separately for the values and the differences
+    use_mean : bool, optional, default is False
+        Whether to use the mean instead of the RMS in the legend
+    plot_zero : bool, optional, default is False
+        Whether to always include zero on the Y axis
+    show_rms : bool, optional, default is True
+        Whether to calculate the RMS (or mean) and show it in the legend
+    legend_loc : str, optional, default is "best"
+        Location of the legend, use "none" to not have one
+    show_extra : bool, optional, default is True
+        Whether to mark the points on the difference plot that are only in one of the two time vectors
+    second_units : str, float or (str, float), optional
+        Units for a second Y axis, as a metric prefix like "micro", a scale factor, or a new label and scale factor
+    leg_scale : str, float or (str, float), optional
+        Units for the values in the legend, with the same options as `second_units`, which is what it uses by default
+    data_as_rows : bool, optional, default is True
+        Whether each row of a 2D array is a channel, otherwise each column is
+    tolerance : float or numpy.timedelta64, optional, default is zero
+        How close two times must be to be considered the same point
+    return_err : bool, optional, default is False
+        Whether to also return the RMS (or mean) values
+    use_zoh : bool, optional, default is False
+        Whether to hold each value until the next point (zero-order hold), instead of connecting them with sloped lines
+    label_vert_lines : bool, optional, default is True
+        Whether to include the vertical lines for the RMS start and stop times in the legend
+    extra_plotter : callable, optional
+        Function to add more information to the plots, called as `extra_plotter(fig=fig, ax=ax)`, see `ExtraPlotter`
+    use_datashader : bool, optional, default is False
+        Whether to use datashader when there are more than 2000 points
+    fig_ax : tuple of (fig, ax) tuples, optional
+        Existing figures and axes to use, with four pairs for the quaternion components, then four for the differences
+
     Returns
     -------
     figs : list of class matplotlib.figure.Figure
         figure handles
-    err : dict
-        Differences, only returned if return_err is True
+    err : dict[str, ndarray]
+        RMS (or mean) of the first quaternion, second quaternion, difference about each axis and total angle, as
+        {"one", "two", "diff", "mag"}, only returned if return_err is True
 
     Notes
     -----
@@ -1221,50 +1374,16 @@ def make_quaternion_plot(
     Examples
     --------
     >>> from dstauffman.plotting import make_quaternion_plot
-    >>> from dstauffman.aerospace import quat_norm
+    >>> from dstauffman.aerospace import qrot
     >>> import numpy as np
-    >>> import datetime as dt
-    >>> prng = np.random.default_rng()
-    >>> description      = "example"
-    >>> time_one         = np.arange(11)
-    >>> time_two         = np.arange(2, 13)
-    >>> quat_one         = quat_norm(prng.random((4, 11)))
-    >>> quat_two         = quat_norm(quat_one[:, [2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 1]] + 1e-5 * prng.random((4, 11)))
-    >>> name_one         = "test1"
-    >>> name_two         = "test2"
-    >>> time_units       = "sec"
-    >>> start_date       = ", t0 = " + str(dt.datetime.now())
-    >>> rms_xmin         = 1
-    >>> rms_xmax         = 10
-    >>> disp_xmin        = -2
-    >>> disp_xmax        = np.inf
-    >>> make_subplots    = True
-    >>> single_lines     = False
-    >>> use_mean         = False
-    >>> plot_zero        = False
-    >>> show_rms         = True
-    >>> legend_loc       = "best"
-    >>> show_extra       = True
-    >>> plot_components  = True
-    >>> second_units     = ("µrad", 1e6)
-    >>> leg_scale        = None
-    >>> data_as_rows     = True
-    >>> tolerance        = 0
-    >>> return_err       = False
-    >>> use_zoh          = False
-    >>> label_vert_lines = True
-    >>> extra_plotter    = None
-    >>> use_datashader   = False
-    >>> fig_ax           = None
-    >>> figs = make_quaternion_plot(description, time_one, time_two, quat_one, quat_two, \
-    ...     name_one=name_one, name_two=name_two, time_units=time_units, start_date=start_date, \
-    ...     rms_xmin=rms_xmin, rms_xmax=rms_xmax, disp_xmin=disp_xmin, disp_xmax=disp_xmax, \
-    ...     make_subplots=make_subplots, single_lines=single_lines, use_mean=use_mean, \
-    ...     plot_zero=plot_zero, show_rms=show_rms, legend_loc=legend_loc, show_extra=show_extra, \
-    ...     plot_components=plot_components, second_units=second_units, leg_scale=leg_scale, \
-    ...     data_as_rows=data_as_rows, tolerance=tolerance, return_err=return_err, use_zoh=use_zoh, \
-    ...     label_vert_lines=label_vert_lines, extra_plotter=extra_plotter, \
-    ...     use_datashader=use_datashader, fig_ax=fig_ax)
+    >>> description = "Attitude"
+    >>> time = np.arange(11)
+    >>> quat_one = qrot(3, 0.01 * time)
+    >>> quat_two = qrot(3, 0.01 * time + 50e-6)
+    >>> figs, err = make_quaternion_plot(description, time, time, quat_one, quat_two, name_one="Truth", \
+    ...     name_two="Estimate", second_units="micro", return_err=True)
+    >>> print(np.round(1e6 * err["mag"], 3))
+    [50.]
 
     Close plots
     >>> import matplotlib.pyplot as plt
@@ -1351,10 +1470,76 @@ def make_error_bar_plot(
     r"""
     Generic plotting routine to make error bars.
 
+    Parameters
+    ----------
+    description : str
+        Name of the data being plotted, used as the plot title and window name
+    time : array_like, or list of array_like
+        Time vector, or a list with a time vector for each channel
+    data : array_like, or list of array_like
+        Data to plot, as a vector, a 2D array of channels by time (see `data_as_rows`), or a list of vectors
+    mins : ndarray
+        Minimum value for each data point, as an array like data, or a vector to use for all the channels
+    maxs : ndarray
+        Maximum value for each data point, as an array like data, or a vector to use for all the channels
+    name : str, optional
+        Name to put before the elements in the legend
+    elements : list of str, optional
+        Name of each channel, default is "Channel 1", "Channel 2", etc.
+    units : str, optional
+        Units of the data
+    time_units : str, optional, default is "sec"
+        Units of the time vector, use "datetime" or "numpy" for dates
+    start_date : str, optional
+        Text to put after the time units on the X axis, usually the date of time zero
+    rms_xmin : float or datetime, optional
+        Initial time to include in the RMS (or mean) calculation
+    rms_xmax : float or datetime, optional
+        Final time to include in the RMS (or mean) calculation
+    disp_xmin : float or datetime, optional
+        Initial time to display
+    disp_xmax : float or datetime, optional
+        Final time to display
+    single_lines : bool, optional, default is False
+        Whether to plot each channel on its own axis
+    colormap : str or matplotlib.colors.Colormap, optional
+        Colors to use for the channels
+    use_mean : bool, optional, default is False
+        Whether to use the mean instead of the RMS in the legend
+    plot_zero : bool, optional, default is False
+        Whether to always include zero on the Y axis
+    show_rms : bool, optional, default is True
+        Whether to calculate the RMS (or mean) and show it in the legend
+    legend_loc : str, optional, default is "best"
+        Location of the legend, use "none" to not have one
+    second_units : str, float or (str, float), optional
+        Units for a second Y axis, as a metric prefix like "micro", a scale factor, or a new label and scale factor
+    leg_scale : str, float or (str, float), optional
+        Units for the values in the legend, with the same options as `second_units`, which is what it uses by default
+    ylabel : str or list of str, optional
+        Label for the Y axis, or for each axis, default is to build it from the description and units
+    ylims : (float, float), optional
+        Limits for the Y axis
+    data_as_rows : bool, optional, default is True
+        Whether each row of a 2D array is a channel, otherwise each column is
+    extra_plotter : callable, optional
+        Function to add more information to the plots, called as `extra_plotter(fig=fig, ax=ax)`, see `ExtraPlotter`
+    use_zoh : bool, optional, default is False
+        Whether to hold each value until the next point (zero-order hold), instead of connecting them with sloped lines
+    label_vert_lines : bool, optional, default is True
+        Whether to include the vertical lines for the RMS start and stop times in the legend
+    fig_ax : tuple of (fig, ax) tuples, optional
+        Existing figures and axes to use, with one pair for each channel
+
     Returns
     -------
     fig : class matplotlib.Figure
         figure handle
+
+    Raises
+    ------
+    AssertionError
+        If the number of elements doesn't match the number of channels, or the data has more than two dimensions
 
     Notes
     -----
@@ -1367,46 +1552,14 @@ def make_error_bar_plot(
     --------
     >>> from dstauffman.plotting import make_error_bar_plot
     >>> import numpy as np
-    >>> import datetime as dt
-    >>> prng             = np.random.default_rng()
-    >>> description      = "Random Data Error Bars"
-    >>> time             = np.arange(11)
-    >>> data             = np.array([[3.0], [-2.0], [5.0]]) + prng.random((3, 11))
-    >>> mins             = data - 0.5 * prng.random((3, 11))
-    >>> maxs             = data + 1.5 * prng.random((3, 11))
-    >>> name             = ""
-    >>> elements         = ["x", "y", "z"]
-    >>> units            = "rad"
-    >>> time_units       = "sec"
-    >>> start_date       = ", t0 = " + str(dt.datetime.now())
-    >>> rms_xmin         = 1
-    >>> rms_xmax         = 10
-    >>> disp_xmin        = -2
-    >>> disp_xmax        = np.inf
-    >>> single_lines     = False
-    >>> colormap         = "tab10"
-    >>> use_mean         = False
-    >>> plot_zero        = False
-    >>> show_rms         = True
-    >>> legend_loc       = "best"
-    >>> second_units     = "milli"
-    >>> leg_scale        = None
-    >>> ylabel           = None
-    >>> data_as_rows     = True
-    >>> extra_plotter    = None
-    >>> use_zoh          = False
-    >>> label_vert_lines = True
-    >>> fig_ax           = None
-    >>> fig              = make_error_bar_plot(description, time, data, mins, maxs, name=name, \
-    ...     elements=elements, units=units, time_units=time_units, start_date=start_date, \
-    ...     rms_xmin=rms_xmin, rms_xmax=rms_xmax, disp_xmin=disp_xmin, disp_xmax=disp_xmax, \
-    ...     single_lines=single_lines, colormap=colormap, use_mean=use_mean, plot_zero=plot_zero, \
-    ...     show_rms=show_rms, legend_loc=legend_loc, second_units=second_units, \
-    ...     leg_scale=leg_scale, ylabel=ylabel, data_as_rows=data_as_rows, \
-    ...     extra_plotter=extra_plotter, use_zoh=use_zoh, label_vert_lines=label_vert_lines, \
-    ...     fig_ax=fig_ax)
+    >>> description = "Measured Angle"
+    >>> time = np.arange(11)
+    >>> data = np.vstack((np.sin(time), np.cos(time)))
+    >>> mins = data - 0.1
+    >>> maxs = data + 0.3
+    >>> fig = make_error_bar_plot(description, time, data, mins, maxs, elements=["X", "Y"], units="rad")
 
-    Close plots
+    Close plot
     >>> import matplotlib.pyplot as plt
     >>> plt.close(fig)
 
@@ -1569,10 +1722,71 @@ def make_bar_plot(
     r"""
     Plots a filled bar chart, using methods optimized for larger data sets.
 
+    Parameters
+    ----------
+    description : str
+        Name of the data being plotted, used as the plot title and window name
+    time : array_like, or list of array_like
+        Time vector, or a list with a time vector for each channel
+    data : array_like, or list of array_like
+        Data to stack, usually as percentages that add up to 100, from a vector, a 2D array of channels by time (see
+        `data_as_rows`), or a list of vectors
+    name : str, optional
+        Name to put before the elements in the legend
+    elements : list of str, optional
+        Name of each channel, default is "Channel 1", "Channel 2", etc.
+    units : str, optional
+        Units of the data
+    time_units : str, optional, default is "sec"
+        Units of the time vector, use "datetime" or "numpy" for dates
+    start_date : str, optional
+        Text to put after the time units on the X axis, usually the date of time zero
+    rms_xmin : float or datetime, optional
+        Initial time to include in the RMS (or mean) calculation
+    rms_xmax : float or datetime, optional
+        Final time to include in the RMS (or mean) calculation
+    disp_xmin : float or datetime, optional
+        Initial time to display
+    disp_xmax : float or datetime, optional
+        Final time to display
+    colormap : str or matplotlib.colors.Colormap, optional
+        Colors to use for the channels
+    use_mean : bool, optional, default is True
+        Whether to use the mean instead of the RMS in the legend
+    plot_zero : bool, optional, default is False
+        Whether to always include zero on the Y axis
+    show_rms : bool, optional, default is True
+        Whether to calculate the RMS (or mean) and show it in the legend
+    ignore_empties : bool, optional, default is False
+        Whether to leave out any channels that contain only zeros or only NaNs
+    legend_loc : str, optional, default is "best"
+        Location of the legend, use "none" to not have one
+    second_units : str, float or (str, float), optional
+        Units for a second Y axis, as a metric prefix like "micro", a scale factor, or a new label and scale factor
+    ylabel : str or list of str, optional
+        Label for the Y axis, or for each axis, default is to build it from the description and units
+    ylims : (float, float), optional
+        Limits for the Y axis, default is from 0 to 100
+    data_as_rows : bool, optional, default is True
+        Whether each row of a 2D array is a channel, otherwise each column is
+    extra_plotter : callable, optional
+        Function to add more information to the plots, called as `extra_plotter(fig=fig, ax=ax)`, see `ExtraPlotter`
+    label_vert_lines : bool, optional, default is True
+        Whether to include the vertical lines for the RMS start and stop times in the legend
+    fig_ax : (fig, ax) tuple, optional
+        Existing figure and axis to use
+
     Returns
     -------
     fig : class matplotlib.Figure
         figure handle
+
+    Raises
+    ------
+    AssertionError
+        If the number of elements doesn't match the number of channels, or the data has more than two dimensions
+    ValueError
+        If there is no data to plot
 
     Notes
     -----
@@ -1582,39 +1796,12 @@ def make_bar_plot(
     --------
     >>> from dstauffman.plotting import make_bar_plot
     >>> import numpy as np
-    >>> description      = "Test vs Time"
-    >>> time             = np.arange(0, 5, 1.0/12) + 2000
-    >>> data             = np.random.default_rng().random((5, len(time)))
-    >>> mag              = np.sum(data, axis=0)
-    >>> data             = 100 * data / mag
-    >>> name             = ""
-    >>> elements         = None
-    >>> units            = "%"
-    >>> time_units       = "sec"
-    >>> start_date       = ""
-    >>> rms_xmin         = -np.inf
-    >>> rms_xmax         = np.inf
-    >>> disp_xmin        = -np.inf
-    >>> disp_xmax        = np.inf
-    >>> colormap         = "Paired"
-    >>> use_mean         = True
-    >>> plot_zero        = False
-    >>> show_rms         = True
-    >>> ignore_empties   = False
-    >>> legend_loc       = "best"
-    >>> second_units     = None
-    >>> ylabel           = None
-    >>> data_as_rows     = True
-    >>> extra_plotter    = None
-    >>> label_vert_lines = True
-    >>> fig_ax           = None
-    >>> fig = make_bar_plot(description, time, data, name=name, elements=elements, units=units, \
-    ...     time_units=time_units, start_date=start_date, rms_xmin=rms_xmin, rms_xmax=rms_xmax, \
-    ...     disp_xmin=disp_xmin, disp_xmax=disp_xmax, colormap=colormap, use_mean=use_mean, \
-    ...     plot_zero=plot_zero, show_rms=show_rms, ignore_empties=ignore_empties, \
-    ...     legend_loc=legend_loc, second_units=second_units, ylabel=ylabel, data_as_rows=data_as_rows, \
-    ...     extra_plotter=extra_plotter, label_vert_lines=label_vert_lines, fig_ax=fig_ax)
+    >>> description = "Time in Each Mode"
+    >>> time = np.arange(5)
+    >>> data = np.array([[80.0, 70.0, 60.0, 50.0, 40.0], [20.0, 25.0, 30.0, 35.0, 40.0], [0.0, 5.0, 10.0, 15.0, 20.0]])
+    >>> fig = make_bar_plot(description, time, data, elements=["Normal", "Standby", "Off"], units="%")
 
+    Close plot
     >>> import matplotlib.pyplot as plt
     >>> plt.close(fig)
 
@@ -1756,10 +1943,80 @@ def make_categories_plot(  # noqa: C901
     r"""
     Data versus time plotting routine when grouped into categories.
 
+    Parameters
+    ----------
+    description : str
+        Name of the data being plotted, used as the plot title and window name
+    time : array_like
+        Time vector
+    data : array_like, or list of array_like
+        Data to plot, as a vector, a 2D array of channels by time (see `data_as_rows`), or a list of vectors
+    cats : array_like
+        Category of each point in time
+    cat_names : dict, optional
+        Name of each category, default is "Status=" plus the value
+    name : str, optional
+        Name to put before the elements in the legend
+    elements : list of str, optional
+        Name of each channel, default is "Channel 1", "Channel 2", etc.
+    units : str, optional
+        Units of the data
+    time_units : str, optional, default is "sec"
+        Units of the time vector, use "datetime" or "numpy" for dates
+    start_date : str, optional
+        Text to put after the time units on the X axis, usually the date of time zero
+    rms_xmin : float or datetime, optional
+        Initial time to include in the RMS (or mean) calculation
+    rms_xmax : float or datetime, optional
+        Final time to include in the RMS (or mean) calculation
+    disp_xmin : float or datetime, optional
+        Initial time to display
+    disp_xmax : float or datetime, optional
+        Final time to display
+    make_subplots : bool, optional, default is True
+        Whether to put all the channels on one figure, instead of using separate ones
+    single_lines : bool, optional, default is False
+        Whether to plot each category on its own axis
+    colormap : str or matplotlib.colors.Colormap, optional
+        Colors to use for the channels
+    use_mean : bool, optional, default is False
+        Whether to use the mean instead of the RMS in the legend
+    plot_zero : bool, optional, default is False
+        Whether to always include zero on the Y axis
+    show_rms : bool, optional, default is True
+        Whether to calculate the RMS (or mean) for each category and show it in the legend
+    legend_loc : str, optional, default is "best"
+        Location of the legend, use "none" to not have one
+    second_units : str, float or (str, float), optional
+        Units for a second Y axis, as a metric prefix like "micro", a scale factor, or a new label and scale factor
+    leg_scale : str, float or (str, float), optional
+        Units for the values in the legend, with the same options as `second_units`, which is what it uses by default
+    ylabel : str or list of str, optional
+        Label for the Y axis, or for each axis, default is to build it from the description and units
+    ylims : (float, float), optional
+        Limits for the Y axis
+    data_as_rows : bool, optional, default is True
+        Whether each row of a 2D array is a channel, otherwise each column is
+    use_zoh : bool, optional, default is False
+        Whether to hold each value until the next point (zero-order hold), instead of connecting them with sloped lines
+    label_vert_lines : bool, optional, default is True
+        Whether to include the vertical lines for the RMS start and stop times in the legend
+    extra_plotter : callable, optional
+        Function to add more information to the plots, called as `extra_plotter(fig=fig, ax=ax)`, see `ExtraPlotter`
+    use_datashader : bool, optional, default is False
+        Whether to use datashader when there are more than 2000 points
+    fig_ax : tuple of (fig, ax) tuples, optional
+        Existing figures and axes to use, with a pair for each category of each channel
+
     Returns
     -------
     figs : list of class matplotlib.Figure
         Figure handles
+
+    Raises
+    ------
+    AssertionError
+        If the number of elements doesn't match the number of channels, or the data has more than two dimensions
 
     Notes
     -----
@@ -1770,47 +2027,13 @@ def make_categories_plot(  # noqa: C901
     --------
     >>> from dstauffman.plotting import make_categories_plot
     >>> import numpy as np
-    >>> description      = "Values vs Time"
-    >>> time             = np.arange(-10.0, 10.1, 0.1)
-    >>> data             = np.vstack((time + np.cos(time), np.ones(time.shape)))
-    >>> data[1, 60:85]   = 2
-    >>> MeasStatus       = type("MeasStatus", (object,), {"rejected": 0, "accepted": 1})
-    >>> cats             = np.full(time.shape, MeasStatus.accepted, dtype=int)
-    >>> cats[50:100]     = MeasStatus.rejected
-    >>> cat_names        = {0: "rejected", 1: "accepted"}
-    >>> name             = ""
-    >>> elements         = None
-    >>> units            = ""
-    >>> time_units       = "sec"
-    >>> start_date       = ""
-    >>> rms_xmin         = -np.inf
-    >>> rms_xmax         = np.inf
-    >>> disp_xmin        = -np.inf
-    >>> disp_xmax        = np.inf
-    >>> make_subplots    = True
-    >>> single_lines     = False
-    >>> colormap         = "Paired"
-    >>> use_mean         = True
-    >>> plot_zero        = False
-    >>> show_rms         = True
-    >>> legend_loc       = "best"
-    >>> second_units     = None
-    >>> leg_scale        = None
-    >>> ylabel           = None
-    >>> data_as_rows     = True
-    >>> use_zoh          = False
-    >>> label_vert_lines = True
-    >>> extra_plotter    = None
-    >>> use_datashader   = False
-    >>> fig_ax           = None
-    >>> figs = make_categories_plot(description, time, data, cats, cat_names=cat_names, name=name, \
-    ...     elements=elements, units=units, time_units=time_units, start_date=start_date, \
-    ...     rms_xmin=rms_xmin, rms_xmax=rms_xmax, disp_xmin=disp_xmin, disp_xmax=disp_xmax, \
-    ...     make_subplots=make_subplots, single_lines=single_lines, colormap=colormap, \
-    ...     use_mean=use_mean, plot_zero=plot_zero, show_rms=show_rms, legend_loc=legend_loc, \
-    ...     second_units=second_units, leg_scale=leg_scale, ylabel=ylabel, \
-    ...     data_as_rows=data_as_rows, use_zoh=use_zoh, label_vert_lines=label_vert_lines, \
-    ...     extra_plotter=extra_plotter, use_datashader=use_datashader, fig_ax=fig_ax)
+    >>> description = "Innovations"
+    >>> time = np.arange(100)
+    >>> data = np.vstack((np.sin(time), np.cos(time)))
+    >>> cats = np.ones(100, dtype=int)
+    >>> cats[40:50] = 0
+    >>> cat_names = {0: "rejected", 1: "accepted"}
+    >>> figs = make_categories_plot(description, time, data, cats, cat_names=cat_names, elements=["X", "Y"], units="m")
 
     Close plots
     >>> import matplotlib.pyplot as plt
@@ -2035,6 +2258,11 @@ def make_connected_sets(
     -------
     fig : matplotlib.figure.Figure
         Figure handle
+
+    Raises
+    ------
+    ValueError
+        If color_by is not one of the allowed options
 
     Examples
     --------

@@ -153,6 +153,18 @@ def split_bits(x: _I, num_bits: int | None = None) -> _B2:
     r"""
     Split integers into rows of true/false by bit position.
 
+    Parameters
+    ----------
+    x : (N, ) ndarray of int
+        Integers to split
+    num_bits : int, optional
+        Number of bits to use, default is enough for the largest value
+
+    Returns
+    -------
+    (num_bits, N) ndarray of bool
+        Bits for each integer, starting with the least significant bit in the first row
+
     Examples
     --------
     >>> from dstauffman import split_bits
@@ -194,6 +206,11 @@ def read_bit_stream(file: BinaryIO, num_lines: int = 10, reset: bool = False, en
         Whether to reset back to where you started
     endian : str, optional, default is "big", from {"native", "big", "little"}
         Endianness to use when reading the file
+
+    Raises
+    ------
+    ValueError
+        If endian is not one of the allowed options
 
     Examples
     --------

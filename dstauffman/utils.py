@@ -200,6 +200,11 @@ def find_in_range(
     valid : (N,) ndarray of bool
         True or False flag for whether each value is in the given range
 
+    Raises
+    ------
+    AssertionError
+        If a bound is NaN, or is an infinity with the wrong sign
+
     Notes
     -----
     #.  Written by David C. Stauffer in August 2020.
@@ -667,6 +672,11 @@ def magnitude(data: _Lists, axis: int = 0) -> np.floating | _N:
     float or ndarray
         Magnitude of each subvector
 
+    Raises
+    ------
+    ValueError
+        If the axis is out of bounds for the data
+
     See Also
     --------
     unit, numpy.linalg.norm
@@ -710,6 +720,11 @@ def unit(data: _Lists, axis: int = 0) -> _N:
     -------
     norm_data : numpy.ndarray
         Normalized data
+
+    Raises
+    ------
+    ValueError
+        If the axis is out of bounds for the data
 
     See Also
     --------
@@ -1060,6 +1075,11 @@ def combine_per_year(data: _Array | None, func: Callable[..., Any] | None = None
     data2 : ndarray, 1D or 2D
         Data array combined as mean over 12 month periods
 
+    Raises
+    ------
+    AssertionError
+        If the function is not callable
+
     Notes
     -----
     #.  Written by David C. Stauffer in October 2015.
@@ -1070,9 +1090,10 @@ def combine_per_year(data: _Array | None, func: Callable[..., Any] | None = None
     --------
     >>> from dstauffman import combine_per_year
     >>> import numpy as np
-    >>> time = np.arange(120)
-    >>> data = np.sin(time)
+    >>> data = np.arange(24.0)  # two years of monthly data
     >>> data2 = combine_per_year(data, func=np.mean)
+    >>> print(data2)
+    [ 5.5 17.5]
 
     """
     # check that a function was provided
@@ -1232,6 +1253,16 @@ def execute_wrapper(
     print_status : bool, optional, default is True
         Whether to print the status of the command to standard output
 
+    Returns
+    -------
+    list of str, or ReturnCodes enum
+        Lines of output from the command, or a return code if it wasn't run
+
+    Raises
+    ------
+    TypeError
+        If the command is not a string or a list
+
     Notes
     -----
     #.  Written by David C. Stauffer in November 2019.
@@ -1298,6 +1329,11 @@ def get_env_var(env_key: str, default: str | None = None) -> str:
     value : str
         Value of the given environment variable
 
+    Raises
+    ------
+    KeyError
+        If the variable isn't set and there is no default, or it is not on the list of allowed variables
+
     Notes
     -----
     #.  Written by Alex Kershetsky in November 2019.
@@ -1306,7 +1342,9 @@ def get_env_var(env_key: str, default: str | None = None) -> str:
     Examples
     --------
     >>> from dstauffman import get_env_var
-    >>> value = get_env_var("HOME")
+    >>> value = get_env_var("DCS_UNSET_VARIABLE", default="backup")
+    >>> print(value)
+    backup
 
     """
     if _ALLOWED_ENVS is not None and env_key not in _ALLOWED_ENVS:  # pylint: disable=unsupported-membership-test
@@ -1338,6 +1376,8 @@ def get_username() -> str:
     --------
     >>> from dstauffman import get_username
     >>> username = get_username()
+    >>> print(username)  # doctest: +SKIP
+    jsmith
 
     """
     if IS_WINDOWS:
@@ -1601,6 +1641,11 @@ def issorted(x: ArrayLike, /, descend: bool = False) -> bool:
     descend : bool, optional, default is False
         Whether to check that the array is sorted in descending order
 
+    Returns
+    -------
+    bool
+        Whether the array is sorted
+
     Notes
     -----
     #.  Written by David C. Stauffer in July 2020.
@@ -1653,8 +1698,15 @@ def zero_order_hold(
 
     Returns
     -------
-    y : float or complex (corresponding to fp) or ndarray
+    y : float or complex (corresponding to yp) or ndarray
         The interpolated values, same shape as x.
+    ix : ndarray
+        Index of each value, or None if it is before all the data, only returned if return_indices is True
+
+    Raises
+    ------
+    RuntimeError
+        If scipy is needed, but not installed, or if asking for the indices with unsorted data
 
     Notes
     -----
@@ -1664,10 +1716,12 @@ def zero_order_hold(
     --------
     >>> from dstauffman import zero_order_hold
     >>> import numpy as np
-    >>> xp = np.array([0., 111., 2000., 5000.])
-    >>> yp = np.array([0, 1, -2, 3])
-    >>> x = np.arange(0.0, 6001.0)
+    >>> xp = np.array([0.0, 10.0, 20.0])
+    >>> yp = np.array([1.0, 5.0, -2.0])
+    >>> x = np.array([-1.0, 0.0, 9.9, 10.0, 25.0])
     >>> y = zero_order_hold(x, xp, yp)
+    >>> print(y)
+    [nan  1.  1.  5. -2.]
 
     """
     # force arrays
@@ -1728,6 +1782,13 @@ def linear_interp(
     y : float or complex (corresponding to yp) or ndarray
         The interpolated values, same shape as x.
 
+    Raises
+    ------
+    ValueError
+        If any points are outside of the data and extrapolate is False
+    RuntimeError
+        If scipy is needed, but not installed
+
     Notes
     -----
     #.  Written by Steven Hiramoto in June 2022.
@@ -1736,10 +1797,16 @@ def linear_interp(
     --------
     >>> from dstauffman import linear_interp
     >>> import numpy as np
-    >>> xp = np.array([0.0, 111.0, 2000.0, 5000.0])
-    >>> yp = np.array([0.0, 1.0, -2.0, 3.0])
-    >>> x = np.arange(0.0, 6001.0)
-    >>> y = linear_interp(x, xp, yp, extrapolate=True)
+    >>> xp = np.array([0.0, 10.0, 20.0])
+    >>> yp = np.array([1.0, 5.0, -2.0])
+    >>> x = np.array([0.0, 2.5, 10.0, 15.0])
+    >>> y = linear_interp(x, xp, yp)
+    >>> print(y)
+    [1.  2.  5.  1.5]
+
+    Points outside of the data are held at the end values
+    >>> print(linear_interp(np.array([-5.0, 25.0]), xp, yp, extrapolate=True))
+    [ 1. -2.]
 
     """
     # force arrays
@@ -1809,18 +1876,34 @@ def linear_lowpass_interp(
     y : float or complex (corresponding to yp) or ndarray
         The interpolated values, same shape as x.
 
+    Raises
+    ------
+    ValueError
+        If any points are outside of the data and extrapolate is False, or there are too few points to filter
+    RuntimeError
+        If scipy is not installed
+
     Notes
     -----
     #.  Written by Steven Hiramoto in June 2022.
 
     Examples
     --------
-    >>> from dstauffman import linear_lowpass_interp
+    >>> from dstauffman import linear_interp, linear_lowpass_interp
     >>> import numpy as np
-    >>> xp = np.array([0.0, 111.0, 2000.0, 5000.0])
-    >>> yp = np.array([0.0, 1.0, -2.0, 3.0])
-    >>> x = np.arange(0.0, 6001.0)
-    >>> y = linear_lowpass_interp(x, xp, yp, extrapolate=True)
+    >>> xp = np.array([0.0, 490.0, 510.0, 1000.0])
+    >>> yp = np.array([0.0, 0.0, 1.0, 1.0])
+    >>> x = np.arange(0.0, 1001.0)
+    >>> y1 = linear_interp(x, xp, yp)
+    >>> y2 = linear_lowpass_interp(x, xp, yp, filt_freq=0.01)
+
+    The filter smooths out the sharp transition
+    >>> ix = np.array([480, 500, 520])
+    >>> print(np.round(y1[ix], 2))
+    [0.  0.5 1. ]
+
+    >>> print(np.round(y2[ix], 2))
+    [0.14 0.5  0.86]
 
     """
     # force arrays
@@ -1889,10 +1972,12 @@ def drop_following_time(
     --------
     >>> from dstauffman import drop_following_time
     >>> import numpy as np
-    >>> times = np.arange(50)
-    >>> drop_starts = np.array([5, 15, 17, 25])
-    >>> dt_drop = 3
+    >>> times = np.arange(10)
+    >>> drop_starts = np.array([2, 6])
+    >>> dt_drop = 2
     >>> drop_mask = drop_following_time(times, drop_starts, dt_drop)
+    >>> print(times[drop_mask])
+    [2 3 6 7]
 
     """
     # Version with for loop # TODO: would like to do this without the loop
