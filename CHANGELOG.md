@@ -41,6 +41,9 @@
 * Changed `run_bpe` to use `tol_cosmax_grad` as a convergence check. Previously it had no effect.
 * Fixed `plot_attitude` and `plot_los` to work when only one of the inputs has the field to plot, which `plot_los` always needed for a single input.
 * Changed `fix_rollover` to raise an error for the `inplace` and `return_stats` options. Previously `inplace` turned off the acceleration checks and `return_stats` crashed. Also removed a recursive check that could never run.
+* Fixed `round_datetime` to include the fractional seconds when rounding to an odd number of seconds, where 0.75 seconds was rounded down (issue 16). It also now works with time zones and fractional intervals.
+* Fixed `round_np_datetime` when the time delta is an odd number, where it could round up too early, skip a step or raise an error, and to pass NaTs through to the output. This also fixes NaTs in `floor_np_datetime`.
+* Fixed `round_time` to use the units of `t_round` for numeric times, instead of assuming it was in nanoseconds.
 * Corrected docstrings that didn't match the code, such as wrong descriptions, array sizes, units, default values and options that didn't exist.
 * Filled in the missing parameters, returns, raises, attributes and examples in the docstrings, and replaced the examples that didn't show any results.
 

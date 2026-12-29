@@ -80,6 +80,10 @@ class Test_round_datetime(unittest.TestCase):
         normal use (round to one minute)
         extended use (round to a different specified time)
         get current time
+        flooring
+        fractional seconds
+        fractional intervals
+        time zones
     """
 
     def test_normal_use(self) -> None:
@@ -98,6 +102,25 @@ class Test_round_datetime(unittest.TestCase):
         rounded_time = dcs.round_datetime(dt.datetime(2015, 3, 13, 8, 4, 45), round_to_sec=60, floor=True)
         self.assertEqual(rounded_time, dt.datetime(2015, 3, 13, 8, 4, 0))
 
+    def test_fractional_seconds(self) -> None:
+        midnight = dt.datetime(2024, 1, 1)
+        # seconds to round to, input, rounded and floored
+        cases = [(1, 0.75, 1, 0), (1, 0.5, 1, 0), (1, 0.499999, 0, 0), (15, 7.5, 15, 0), (15, 7.4, 0, 0), (60, 29.75, 0, 0)]
+        cases += [(1, 86399.75, 86400, 86399)]
+        for round_to_sec, seconds, rounded, floored in cases:
+            with self.subTest(round_to_sec=round_to_sec, seconds=seconds):
+                time = midnight + dt.timedelta(seconds=seconds)
+                self.assertEqual(dcs.round_datetime(time, round_to_sec), midnight + dt.timedelta(seconds=rounded))
+                self.assertEqual(dcs.round_datetime(time, round_to_sec, floor=True), midnight + dt.timedelta(seconds=floored))
+
+    def test_fractional_interval(self) -> None:
+        rounded_time = dcs.round_datetime(dt.datetime(2024, 1, 1, 12, 0, 0, 700000), round_to_sec=0.5)
+        self.assertEqual(rounded_time, dt.datetime(2024, 1, 1, 12, 0, 0, 500000))
+
+    def test_time_zone(self) -> None:
+        rounded_time = dcs.round_datetime(dt.datetime(2024, 1, 1, 12, 0, 40, tzinfo=dt.UTC))
+        self.assertEqual(rounded_time, dt.datetime(2024, 1, 1, 12, 1, 0, tzinfo=dt.UTC))
+
 
 # %% round_np_datetime
 @unittest.skipIf(not dcs.HAVE_NUMPY, "Skipping due to missing numpy dependency.")
@@ -105,7 +128,9 @@ class Test_round_np_datetime(unittest.TestCase):
     r"""
     Tests the round_np_datetime function with the following cases:
         Nominal
-        Flooring
+        Odd and even deltas, with rounding and flooring
+        NaTs
+        Scalars
     """
 
     def setUp(self) -> None:
@@ -120,6 +145,33 @@ class Test_round_np_datetime(unittest.TestCase):
     def test_nominal(self) -> None:
         date_out = dcs.round_np_datetime(self.date_in, self.time_delta)
         np.testing.assert_array_equal(date_out, self.expected)
+
+    def test_odd_and_even(self) -> None:
+        values = np.arange(-100, 101)
+        for delta in (1, 2, 3, 4, 5, 15, 60):
+            with self.subTest(delta=delta):
+                time_delta = np.timedelta64(delta, "s")
+                date_out = dcs.round_np_datetime(values.astype("datetime64[s]"), time_delta)
+                np.testing.assert_array_equal(date_out.astype(np.int64), (2 * values + delta) // (2 * delta) * delta)
+                date_out = dcs.round_np_datetime(values.astype("datetime64[s]"), time_delta, floor=True)
+                np.testing.assert_array_equal(date_out.astype(np.int64), values // delta * delta)
+
+    def test_nats(self) -> None:
+        self.date_in[2] = np.datetime64("NaT", "ms")
+        self.expected[2] = np.datetime64("NaT", "ms")
+        date_out = dcs.round_np_datetime(self.date_in, self.time_delta)
+        np.testing.assert_array_equal(date_out, self.expected)
+        self.assertEqual(date_out.dtype, self.date_in.dtype)
+
+    def test_scalars(self) -> None:
+        for floor in (False, True):
+            with self.subTest(floor=floor):
+                date_out = dcs.round_np_datetime(self.date_in[2], self.time_delta, floor=floor)
+                self.assertIsInstance(date_out, np.datetime64)
+                self.assertEqual(date_out, self.expected[1 if floor else 2])
+                date_out = dcs.round_np_datetime(np.datetime64("NaT", "ms"), self.time_delta, floor=floor)
+                self.assertIsInstance(date_out, np.datetime64)
+                self.assertTrue(np.isnat(date_out))
 
 
 # %% round_num_datetime
@@ -166,6 +218,12 @@ class Test_round_time(unittest.TestCase):
         date_out = dcs.round_time(self.x_sec, self.t_round)
         expected = np.array([0.0, 0.2, 0.4, 0.4, 0.6, 0.6])
         np.testing.assert_array_almost_equal(date_out, expected, 14)  # type: ignore[arg-type]
+
+    def test_units(self) -> None:
+        for t_round in (np.timedelta64(5, "s"), np.timedelta64(5000, "ms"), np.timedelta64(5 * 10**9, "ns")):
+            with self.subTest(t_round=t_round):
+                date_out = dcs.round_time(np.array([2.0, 4.0, 14.0]), t_round)
+                np.testing.assert_array_almost_equal(date_out, np.array([0.0, 5.0, 15.0]), 14)  # type: ignore[arg-type]
 
     def test_numpy(self) -> None:
         date_out = dcs.round_time(self.x_np, self.t_round)
@@ -216,6 +274,12 @@ class Test_floor_np_datetime(unittest.TestCase):
     def test_nanoseconds(self) -> None:
         date_out = dcs.floor_np_datetime(self.date_in.astype("datetime64[ns]"))
         np.testing.assert_array_equal(date_out, self.expected.astype("datetime64[ns]"))
+
+    def test_nats(self) -> None:
+        self.date_in[1] = np.datetime64("NaT", "ms")
+        self.expected[1] = np.datetime64("NaT", "ms")
+        date_out = dcs.floor_np_datetime(self.date_in)
+        np.testing.assert_array_equal(date_out, self.expected)
 
 
 # %% floor_num_datetime

@@ -18,7 +18,7 @@ from typing import Any, overload, TYPE_CHECKING
 import unittest
 import warnings
 
-from dstauffman.constants import HAVE_MPL, HAVE_NUMPY, NP_DATETIME_UNITS, NP_INT64_PER_SEC, NP_NAT, NP_TIMEDELTA_FORM
+from dstauffman.constants import HAVE_MPL, HAVE_NUMPY, NP_DATETIME_UNITS, NP_NAT, NP_TIMEDELTA_FORM
 from dstauffman.units import get_time_factor, ONE_DAY
 from dstauffman.utils import is_datetime
 
@@ -149,7 +149,7 @@ def get_ymd_from_np(date: _NPDates) -> tuple[_I, _I, _I]:
 
 
 # %% Functions - round_datetime
-def round_datetime(date_time: dt.datetime | None = None, /, round_to_sec: int = 60, floor: bool = False) -> dt.datetime:
+def round_datetime(date_time: dt.datetime | None = None, /, round_to_sec: float = 60, floor: bool = False) -> dt.datetime:
     r"""
     Round a datetime object to any time lapse in seconds.
 
@@ -157,7 +157,7 @@ def round_datetime(date_time: dt.datetime | None = None, /, round_to_sec: int = 
     ----------
     date_time : datetime.datetime
         time to round, default now.
-    round_to_sec : int
+    round_to_sec : int or float
         Closest number of seconds to round to, default 60 seconds (i.e. rounds to nearest minute)
     floor : bool, optional default is False
         Whether to floor the time, instead of rounding to the nearest round_to_sec value
@@ -175,6 +175,7 @@ def round_datetime(date_time: dt.datetime | None = None, /, round_to_sec: int = 
     -----
     #. Originally written by Thierry Husson 2012.  Freely distributed.
     #. Adapted by David C. Stauffer in Feb 2015.
+    #. Updated by David C. Stauffer in December 2026 to include the fractional seconds when rounding.
 
     Examples
     --------
@@ -189,20 +190,21 @@ def round_datetime(date_time: dt.datetime | None = None, /, round_to_sec: int = 
     # set default for date_time
     if date_time is None:
         date_time = dt.datetime.now()
-    # get the current elapsed time in seconds
-    seconds = (date_time - date_time.min).seconds
-    # round to the nearest whole second
-    rounding: float
-    rounding = seconds // round_to_sec * round_to_sec if floor else (seconds + round_to_sec / 2) // round_to_sec * round_to_sec
+    # get the elapsed time since midnight, keeping it as a timedelta to be exact and include the microseconds
+    midnight = date_time.replace(hour=0, minute=0, second=0, microsecond=0)
+    elapsed = date_time - midnight
+    interval = dt.timedelta(seconds=round_to_sec)
+    if not floor:
+        elapsed += interval // 2
     # return the rounded result
-    return date_time + dt.timedelta(0, rounding - seconds, -date_time.microsecond)
+    return midnight + (elapsed // interval) * interval
 
 
 # %% Functions - round_np_datetime
 @overload
 def round_np_datetime(date_in: np.datetime64, /, time_delta: np.timedelta64, floor: bool = False) -> np.datetime64: ...
 @overload
-def round_np_datetime(date_in: _D, /, time_delta: _TD, floor: bool = False) -> _D: ...
+def round_np_datetime(date_in: _D, /, time_delta: np.timedelta64 | _TD, floor: bool = False) -> _D: ...
 def round_np_datetime(
     date_in: np.datetime64 | _D, /, time_delta: np.timedelta64 | _TD, floor: bool = False
 ) -> np.datetime64 | _D:
@@ -226,6 +228,7 @@ def round_np_datetime(
     Notes
     -----
     #.  The date_in and time_delta values need to be in the same integer time unit basis
+    #.  Values halfway between are rounded up, and NaTs are passed through to the output.
     #.  Written by David C. Stauffer in May 2020.
 
     Examples
@@ -247,13 +250,21 @@ def round_np_datetime(
     assert (t1 := get_np_time_units(date_in)) == (  # type: ignore[arg-type]
         t2 := get_np_time_units(time_delta)  # type: ignore[arg-type]
     ), f'The time refernce types must be the same, not "{t1}" and "{t2}".'
-    # check the 64 bit integer representations
-    date_in_int: _I = date_in.astype(np.int64)  # type: ignore[assignment]
+    # check the 64 bit integer representations, using zero in place of any NaTs
+    is_nat = np.isnat(date_in)
+    date_in_int: _I = np.where(is_nat, 0, date_in.astype(np.int64))
     dt_int: _I = time_delta.astype(np.int64)  # type: ignore[assignment]
     # quantize to the desired unit
-    quants = date_in_int // dt_int if floor else date_in_int // dt_int + date_in_int % dt_int // (dt_int // 2)
+    quants = date_in_int // dt_int
+    if not floor:
+        # round up when at least half way, without dividing by two, as the delta may be odd
+        remainder = date_in_int % dt_int
+        quants = quants + (remainder >= dt_int - remainder)
     # scale and convert back to datetime outputs
     date_out: _D = (dt_int * quants).astype(date_in.dtype)
+    if np.any(is_nat):
+        # the empty index converts zero dimensional arrays back to scalars
+        date_out = np.where(is_nat, NP_NAT, date_out).astype(date_in.dtype)[()]
     return date_out
 
 
@@ -317,8 +328,8 @@ def round_time(x: _NPDates, /, t_round: np.timedelta64) -> _NPDates:
     ----------
     x : (N, ) ndarray of float or datetime64
         Date to round
-    t_round : nd.timedelta64
-        Time to round to
+    t_round : np.timedelta64
+        Time to round to, which must be in the same units as x when using numpy datetimes
 
     Returns
     -------
@@ -355,7 +366,7 @@ def round_time(x: _NPDates, /, t_round: np.timedelta64) -> _NPDates:
         assert np.issubdtype(x.dtype, np.datetime64)  # for typing
         return round_np_datetime(x, t_round)  # type: ignore[arg-type]
     assert isinstance(x, np.ndarray)  # for typing
-    return round_num_datetime(x, t_round.astype(np.int64) / NP_INT64_PER_SEC)  # type: ignore[arg-type]
+    return round_num_datetime(x, t_round / np.timedelta64(1, "s"))  # type: ignore[arg-type]
 
 
 # %% Functions - floor_datetime
