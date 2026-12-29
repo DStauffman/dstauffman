@@ -176,6 +176,12 @@ class Test_aerospace_correlate_prn(unittest.TestCase):
         self.assertEqual(cor[0], 1)
         np.testing.assert_array_less(np.max(np.abs(cor[1:])), 0.1)
 
+    def test_bad_form(self) -> None:
+        prn = space.generate_prn(1)
+        with self.assertRaises(ValueError) as context:
+            space.correlate_prn(prn, prn, 0, "bad")  # type: ignore[arg-type]
+        self.assertEqual(str(context.exception), "This code should never be reached, got: bad")
+
 
 # %% aerospace.generate_prn
 @unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")

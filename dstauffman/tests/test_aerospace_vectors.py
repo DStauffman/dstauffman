@@ -83,10 +83,33 @@ class Test_aerospace_rot(unittest.TestCase):
 class Test_aerospace_drot(unittest.TestCase):
     r"""
     Tests the aerospace.drot function with the following cases:
-        TBD
+        Nominal
+        Compared to numerical derivative
+        Bad axis
     """
 
-    pass  # TODO: write this
+    def test_nominal(self) -> None:
+        r3o2 = np.sqrt(3) / 2
+        angle = np.pi / 6  # 30 deg
+        exp1 = np.array([[0.0, 0.0, 0.0], [0.0, -0.5, r3o2], [0.0, -r3o2, -0.5]])
+        exp2 = np.array([[-0.5, 0.0, -r3o2], [0.0, 0.0, 0.0], [r3o2, 0.0, -0.5]])
+        exp3 = np.array([[-0.5, r3o2, 0.0], [-r3o2, -0.5, 0.0], [0.0, 0.0, 0.0]])
+        for axis, exp in ((1, exp1), (2, exp2), (3, exp3)):
+            with self.subTest(axis=axis):
+                np.testing.assert_allclose(space.drot(axis, angle), exp, rtol=0.0, atol=1e-14)
+
+    def test_numerical(self) -> None:
+        delta = 1e-6
+        for axis in (1, 2, 3):
+            for angle in (-2.0, 0.0, 0.4, 3.0):
+                with self.subTest(axis=axis, angle=angle):
+                    exp = (space.rot(axis, angle + delta) - space.rot(axis, angle - delta)) / (2.0 * delta)
+                    np.testing.assert_allclose(space.drot(axis, angle), exp, rtol=0.0, atol=1e-9)
+
+    def test_bad_axis(self) -> None:
+        with self.assertRaises(ValueError) as context:
+            space.drot(4, 0.5)
+        self.assertEqual(str(context.exception), "Unexpected value for axis.")
 
 
 # %% aerospace.vec_cross
@@ -136,6 +159,13 @@ class Test_aerospace_vec_angle(unittest.TestCase):
     def test_small(self) -> None:
         angle = space.vec_angle(self.vec1, self.vec2)
         self.assertAlmostEqual(angle, self.exp1, 14)  # type: ignore[misc]
+
+    def test_round_off(self) -> None:
+        # a dot product that is barely over one should be zero degrees instead of NaN
+        vec1 = np.array([1.0 + np.finfo(float).eps, 0.0, 0.0])
+        self.assertEqual(space.vec_angle(vec1, self.vec1, use_cross=False, normalized=True), 0.0)
+        angle = space.vec_angle(np.column_stack((vec1, vec1)), self.vec1[:, np.newaxis], use_cross=False, normalized=True)
+        np.testing.assert_array_equal(angle, np.zeros(2))
 
     def test_bad_small(self) -> None:
         angle = space.vec_angle(self.vec1, self.vec2, use_cross=False)

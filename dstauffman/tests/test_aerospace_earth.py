@@ -206,6 +206,10 @@ class Test_aerospace_ecf2geod(unittest.TestCase):
             space.ecf2geod(self.xyz, units="furlong")
         self.assertEqual(str(err.exception), 'Unexpected value for units: "furlong"')
 
+    def test_bad_output(self) -> None:
+        with self.assertRaises(ValueError):
+            space.ecf2geod(self.xyz, output="bad")
+
     def test_bad_algorithm(self) -> None:
         with self.assertRaises(ValueError) as err:
             space.ecf2geod(self.xyz, algorithm="bad")
@@ -312,6 +316,11 @@ class Test_aerospace_find_earth_intersect(unittest.TestCase):
         np.testing.assert_array_equal(space.find_earth_intersect(position, pointing), np.full(3, np.nan))
         earth_vec = space.find_earth_intersect(position, pointing, use_backside=True)
         np.testing.assert_allclose(earth_vec, np.array([6378137.0, 0.0, 0.0]), atol=1e-3)
+
+    def test_bad_units(self) -> None:
+        with self.assertRaises(ValueError) as context:
+            space.find_earth_intersect(self.position, self.pointing, units="bad")
+        self.assertEqual(str(context.exception), 'Unexpected value for units: "bad"')
 
 
 # %% aerospace.find_earth_intersect_wrapper

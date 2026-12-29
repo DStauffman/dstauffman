@@ -171,6 +171,25 @@ class Test_aerospace_quat_assertions(unittest.TestCase):
         with self.assertRaises(AssertionError):
             space.quat_assertions(self.q12)
 
+    def test_bad_first_dimension(self) -> None:
+        with self.assertRaisesRegex(space.quat.QuatAssertionError, "Quaternion has invalid size for first dimension"):
+            space.quat_assertions(np.zeros((3, 5)))
+
+    def test_bad_components(self) -> None:
+        for i, name in enumerate(("x", "y", "z", "s")):
+            for value in (-1.5, 1.5):
+                quat = np.array([0.0, 0.0, 0.0, 1.0])
+                quat[i] = value
+                with self.subTest(name=name, value=value):
+                    with self.assertRaisesRegex(space.quat.QuatAssertionError, f'bad range in {name} value: "{value}"'):
+                        space.quat_assertions(quat)
+                    with self.assertRaisesRegex(space.quat.QuatAssertionError, f"bad range in {name} value, min"):
+                        space.quat_assertions(np.column_stack((self.q1, quat)))
+
+    def test_empty(self) -> None:
+        space.quat_assertions(np.array([]))
+        space.quat_assertions(np.zeros((4, 0)))
+
     def test_skip_assertions(self) -> None:
         space.quat_assertions(self.q6, skip_assertions=True)
 
@@ -647,7 +666,10 @@ class Test_aerospace_quat_from_euler(unittest.TestCase):
 class Test_aerospace_quat_interp(unittest.TestCase):
     r"""
     Tests the aerospace.quat_interp function with the following cases:
-        TBD
+        Nominal
+        Empty
+        Scalar (x2)
+        Extra (x2)
     """
 
     def setUp(self) -> None:
@@ -1116,10 +1138,17 @@ class Test_aerospace_quat_to_euler(unittest.TestCase):
         np.testing.assert_array_equal(euler, np.zeros(3))
 
     def test_all_valid(self) -> None:
-        # TODO: this doesn't confirm that all of these give the correct answer, but just don't crash
+        angles = np.array([0.3, -0.5, 1.2])
         for this_seq in self.valid_sequences:
-            euler = space.quat_to_euler(self.zero_quat, np.array(this_seq))
-            np.testing.assert_array_equal(euler, np.zeros(3))
+            with self.subTest(seq=this_seq):
+                euler = space.quat_to_euler(self.zero_quat, np.array(this_seq))
+                np.testing.assert_array_equal(euler, np.zeros(3))
+                # Note: these angles have the opposite sign of the ones for qrot, rot and quat_from_euler
+                quat = space.qrot(this_seq[0], -angles[0])
+                for axis, angle in zip(this_seq[1:], angles[1:]):
+                    quat = space.quat_mult(quat, space.qrot(axis, -angle))
+                euler = space.quat_to_euler(quat, np.array(this_seq))
+                np.testing.assert_allclose(euler, angles, rtol=0.0, atol=1e-14)
 
     def test_all_invalid(self) -> None:
         for this_seq in self.bad_sequences:

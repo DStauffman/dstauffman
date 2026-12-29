@@ -14,7 +14,7 @@ import copy
 from typing import TYPE_CHECKING
 import unittest
 
-from slog import read_text_file
+from slog import capture_output, read_text_file
 
 from dstauffman import get_data_dir, HAVE_NUMPY, HAVE_SCIPY, NP_DATETIME_FORM, NP_NAT
 import dstauffman.aerospace as space
@@ -45,6 +45,13 @@ class Test_aerospace_Elements(unittest.TestCase):
     r"""
     Tests the aerospace.Elements class with the following cases:
         Initialization
+        Equality
+        Inequality
+        Length
+        Preallocated
+        Indexing
+        Combine (x4 - nominal, inplace, to empty, with empty)
+        Printing (x2)
     """
 
     def setUp(self) -> None:
@@ -108,6 +115,102 @@ class Test_aerospace_Elements(unittest.TestCase):
         exp.a = 3.0
         elements3 = elements_full[3]
         self.assertEqual(elements3, exp)
+
+    def test_inequality(self) -> None:
+        self.assertNotEqual(space.Elements(1), 1.0)
+        base = space.Elements(2)
+        for key in self.all:
+            with self.subTest(key=key):
+                elements = space.Elements(2)
+                if key in self.dates:
+                    getattr(elements, key)[1] = np.datetime64("2023-06-01T00:00:00")
+                else:
+                    getattr(elements, key)[1] = 1
+                self.assertNotEqual(base, elements)
+                self.assertNotEqual(elements, base)
+
+    def test_combine(self) -> None:
+        for inplace in (False, True):
+            with self.subTest(inplace=inplace):
+                elements1 = space.Elements(2)
+                elements1.a = np.array([1.0, 2.0])
+                elements1.type = np.array([1, 2])
+                elements2 = space.Elements(1)
+                elements2.a = 3.0
+                elements2.type = space.OrbitType.hyperbolic
+                elements2.circular = True
+                elements2.t = np.datetime64("2023-06-01T00:00:00")
+                out = elements1.combine(elements2, inplace=inplace)
+                self.assertEqual(out is elements1, inplace)
+                self.assertEqual(len(out), 3)
+                self.assertEqual(len(elements1), 3 if inplace else 2)
+                np.testing.assert_array_equal(out.a, np.array([1.0, 2.0, 3.0]))
+                np.testing.assert_array_equal(out.type, np.array([1, 2, 3]))
+                np.testing.assert_array_equal(out.circular, np.array([False, False, True]))
+                np.testing.assert_array_equal(np.isnat(out.t), np.array([True, True, False]))
+                for key in self.all:
+                    self.assertEqual(getattr(out, key).shape, (3,))
+
+    def test_combine_to_empty(self) -> None:
+        elements1 = space.Elements()
+        elements2 = space.Elements(2)
+        elements2.a = np.array([1.0, 2.0])
+        self.assertEqual(elements1.combine(elements2), elements2)
+        self.assertEqual(len(elements1), 0)
+        elements1.combine(elements2, inplace=True)
+        self.assertEqual(elements1, elements2)
+
+    def test_combine_with_empty(self) -> None:
+        elements1 = space.Elements(2)
+        elements1.a = np.array([1.0, 2.0])
+        out = elements1.combine(space.Elements())
+        self.assertIsNot(out, elements1)
+        self.assertEqual(out, elements1)
+        self.assertIs(elements1.combine(space.Elements(), inplace=True), elements1)
+
+    def _get_printed(self, elements: space.Elements, name: str, index: int | None = None) -> dict[str, float]:
+        r"""Runs the given print command, and converts the results into a dictionary of names and values."""
+        with capture_output() as ctx:
+            getattr(elements, name)(index)
+        lines = ctx.get_output().split("\n")
+        ctx.close()
+        return {line.split(" = ")[0]: float(line.split(" = ")[1].split(" ")[0]) for line in lines if line}
+
+    def _get_elements(self) -> space.Elements:
+        r"""Gets two orbits that have the angles in different quadrants."""
+        elements = space.Elements(2)
+        elements.a = np.array([1e6, 8e6])
+        elements.e = np.array([0.0, 0.6])
+        elements.i = np.array([0.0, np.pi / 2])
+        elements.W = np.array([0.0, np.pi / 3])
+        elements.w = np.array([0.0, 3 * np.pi / 2])
+        elements.vo = np.array([0.0, np.pi / 2])
+        return elements
+
+    def test_print_keplerian(self) -> None:
+        elements = self._get_elements()
+        # cos(E) = e at a true anomaly of 90 degrees, thus M = arccos(e) - e*sqrt(1 - e**2)
+        M = np.rad2deg(np.arccos(0.6) - 0.6 * 0.8)
+        exp = {"a": 8000.0, "e": 0.6, "i": 90.0, "\u03a9": 60.0, "\u03c9": 270.0, "vo": 90.0, "M": M}
+        for this, index in ((elements, 1), (elements[1], None)):
+            with self.subTest(index=index):
+                out = self._get_printed(this, "print_keplerian", index)
+                self.assertEqual(out.keys(), exp.keys())
+                for key, value in exp.items():
+                    self.assertAlmostEqual(out[key], value, 10, key)
+
+    def test_print_equinoctial(self) -> None:
+        elements = self._get_elements()
+        M = np.rad2deg(np.arccos(0.6) - 0.6 * 0.8)
+        for this, index in ((elements, 1), (elements[1], None)):
+            with self.subTest(index=index):
+                out = self._get_printed(this, "print_equinoctial", index)
+                self.assertEqual(out.keys(), {"a", "p", "f", "g", "h", "k", "L", "\u03bb"})
+                self.assertAlmostEqual(out["a"], 8000.0, 10)
+                self.assertAlmostEqual(out["p"], 8000.0 * 0.64, 10)
+                # 60 + 270 + 90 = 420 degrees, which wraps to 60
+                self.assertAlmostEqual(out["L"], 60.0, 10)
+                self.assertAlmostEqual(out["\u03bb"], np.mod(330.0 + M, 360.0), 10)
 
 
 # %% aerospace.orbits._zero_divide
@@ -301,7 +404,54 @@ class Test_aerospace_two_line_elements(unittest.TestCase):
     Tests the aerospace.two_line_elements function with the following cases:
         Single
         File
+        Years
+        Bad lines
+        Bad fields
     """
+
+    def setUp(self) -> None:
+        self.line1 = "1 25544U 98067A   06132.29375000  .00013633  00000-0  92740-4 0  9181"
+        self.line2 = "2 25544  51.6383  12.2586 0009556 188.7367 320.5459 15.75215761427503"
+
+    def test_years(self) -> None:
+        # two digit years cover from 1957 to 2056
+        for text, year in (("57", 1957), ("98", 1998), ("99", 1999), ("00", 2000), ("24", 2024), ("56", 2056)):
+            with self.subTest(year=year):
+                line1 = self.line1[:18] + text + "001.50000000" + self.line1[32:]
+                elements = space.two_line_elements(line1, self.line2)
+                diff = elements.t - np.datetime64(f"{year}-01-01T12:00:00")
+                self.assertLess(np.abs(diff), np.timedelta64(1, "ms"))
+
+    def test_bad_lines(self) -> None:
+        with self.assertRaisesRegex(ValueError, 'line1 must start with "1"'):
+            space.two_line_elements(self.line2, self.line2)
+        with self.assertRaisesRegex(ValueError, 'line2 must start with "2"'):
+            space.two_line_elements(self.line1, self.line1)
+        with self.assertRaisesRegex(ValueError, "line1 must have length 69"):
+            space.two_line_elements(self.line1 + " ", self.line2)
+        with self.assertRaisesRegex(ValueError, "line2 must have length 69"):
+            space.two_line_elements(self.line1, self.line2[:-1])
+
+    def test_bad_fields(self) -> None:
+        for num, start, name in (
+            (1, 18, "year"),
+            (1, 20, "day"),
+            (2, 8, "inclination"),
+            (2, 17, "longitude of ascending node"),
+            (2, 26, "eccentricity"),
+            (2, 34, "argument of perigee"),
+            (2, 43, "mean anomaly"),
+            (2, 52, "revolutions per day"),
+        ):
+            with self.subTest(name=name):
+                lines = [self.line1, self.line2]
+                bad = lines[num - 1][:start] + "x" + lines[num - 1][start + 1 :]
+                lines[num - 1] = bad
+                with self.assertRaises(ValueError) as context:
+                    space.two_line_elements(lines[0], lines[1])
+                message = str(context.exception)
+                self.assertTrue(message.startswith(f"Error reading {name}"), message)
+                self.assertTrue(message.endswith(f"from line{num}: {bad}"), message)
 
     def test_single(self) -> None:
         line1 = "1 25544U 98067A   06132.29375000  .00013633  00000-0  92740-4 0  9181"
@@ -347,6 +497,11 @@ class Test_aerospace_rv_2_oe(unittest.TestCase):
         Nominal
         Vectorized
         Zeros
+        NaNs (x2)
+        Orbit types
+        Equatorial orbits
+        Circular orbits
+        Degrees
     """
 
     def setUp(self) -> None:
@@ -445,12 +600,80 @@ class Test_aerospace_rv_2_oe(unittest.TestCase):
         exp_a = np.array([self.a1, self.a2, np.nan])
         np.testing.assert_array_equal(elements.a, exp_a)
 
+    def test_orbit_types(self) -> None:
+        # speeds of 1, 2 and 3 at periapsis with r = 2 and mu = 4, where escape velocity is exactly 2
+        r = np.tile(np.array([[2.0], [0.0], [0.0]]), (1, 3))
+        v = np.array([[0.0, 0.0, 0.0], [1.5, 2.0, 3.0], [0.0, 0.0, 0.0]])
+        elements = space.rv_2_oe(r, v, mu=4.0)
+        exp_type = [space.OrbitType.elliptic, space.OrbitType.parabolic, space.OrbitType.hyperbolic]
+        np.testing.assert_array_equal(elements.type, exp_type)
+        # e = r*v**2/mu - 1, and a = r/(1-e)
+        np.testing.assert_allclose(elements.e, [0.125, 1.0, 3.5], rtol=1e-14)
+        np.testing.assert_allclose(elements.a, [2.0 / 0.875, np.inf, -0.8], rtol=1e-14)
+        np.testing.assert_allclose(elements.p, [2.25, 4.0, 9.0], rtol=1e-14)
+        np.testing.assert_allclose(elements.T, [np.pi * (2.0 / 0.875) ** 1.5, np.nan, np.nan], rtol=1e-14)
+
+    def test_equatorial(self) -> None:
+        # without a node, the argument of periapsis is measured from the x axis in the direction of motion
+        for direction, i in ((1.0, 0.0), (-1.0, np.pi)):
+            for w in (0.0, 0.5, 2.0, np.pi, 4.0, 6.0):
+                with self.subTest(i=i, w=w):
+                    r = np.array([np.cos(w), direction * np.sin(w), 0.0])
+                    v = 1.1 * np.array([-np.sin(w), direction * np.cos(w), 0.0])
+                    elements = space.rv_2_oe(r, v)
+                    self.assertTrue(elements.equatorial)
+                    self.assertAlmostEqual(elements.i, i, 14)  # type: ignore[misc]
+                    self.assertAlmostEqual(elements.e, 0.21, 14)  # type: ignore[misc]
+                    self.assertAlmostEqual(elements.w, w, 7)  # type: ignore[misc]
+                    r2, v2 = space.oe_2_rv(elements)
+                    np.testing.assert_allclose(r2, r, rtol=0.0, atol=1e-7)
+                    np.testing.assert_allclose(v2, v, rtol=0.0, atol=1e-7)
+
+    def test_circular(self) -> None:
+        # without a periapsis, the true anomaly is measured from the node (or the x axis if also equatorial)
+        W = 1.0
+        angles = np.array([0.0, 0.5, 2.0, np.pi, 4.0, 6.0])
+        for i in (0.0, 0.7, np.pi / 2, 2.5, np.pi):
+            with self.subTest(i=i):
+                node = np.array([1.0, 0.0, 0.0]) if i in {0.0, np.pi} else np.array([np.cos(W), np.sin(W), 0.0])
+                pole = np.array([np.sin(i) * np.sin(W), -np.sin(i) * np.cos(W), np.cos(i)])
+                if i in {0.0, np.pi}:
+                    pole = np.array([0.0, 0.0, np.cos(i)])
+                side = np.cross(pole, node)
+                r = 2.0 * (np.outer(node, np.cos(angles)) + np.outer(side, np.sin(angles)))
+                v = np.sqrt(0.5) * (np.outer(side, np.cos(angles)) - np.outer(node, np.sin(angles)))
+                elements = space.rv_2_oe(r, v)
+                np.testing.assert_array_equal(elements.circular, True)
+                np.testing.assert_array_equal(elements.w, 0.0)
+                np.testing.assert_allclose(elements.vo, angles, rtol=0.0, atol=1e-12)
+                np.testing.assert_allclose(elements.uo, angles, rtol=0.0, atol=1e-12)
+                r2, v2 = space.oe_2_rv(elements)
+                np.testing.assert_allclose(r2, r, rtol=0.0, atol=1e-12)
+                np.testing.assert_allclose(v2, v, rtol=0.0, atol=1e-12)
+                # single orbit
+                element = space.rv_2_oe(r[:, 4], v[:, 4])
+                self.assertAlmostEqual(element.vo, 4.0, 12)  # type: ignore[misc]
+
+    def test_degrees(self) -> None:
+        r = np.array([-0.8, 0.6, 0.5])
+        v = np.array([-0.4, -0.8, 0.6])
+        elements1 = space.rv_2_oe(r, v)
+        elements2 = space.rv_2_oe(r, v, unit=True)
+        for key in self.floats:
+            factor = 180.0 / np.pi if key in {"i", "W", "w", "vo", "uo", "P", "lo"} else 1.0
+            np.testing.assert_allclose(getattr(elements2, key), factor * getattr(elements1, key), rtol=1e-14, err_msg=key)
+
 
 # %% aerospace.oe_2_rv
 @unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
 class Test_aerospace_oe_2_rv(unittest.TestCase):
     r"""
     Tests the aerospace.oe_2_rv function with the following cases:
+        Nominal
+        Vectorized
+        Perifocal frame
+        Degrees
+        Zeros
         Round-trip
     """
 
@@ -482,7 +705,53 @@ class Test_aerospace_oe_2_rv(unittest.TestCase):
         np.testing.assert_array_almost_equal(v, self.v, 14)
 
     def test_vectorized(self) -> None:
-        pass  # TODO: write this
+        # includes elliptic and hyperbolic orbits, with every angle in a different quadrant
+        mu = 2.0
+        oe = space.Elements(4)
+        oe.a = np.array([1.0, 2.0, 5.0, -3.0])
+        oe.e = np.array([0.0, 0.3, 0.8, 1.5])
+        oe.i = np.array([0.1, 1.0, 2.0, 3.0])
+        oe.W = np.array([0.5, 2.0, 4.0, 5.5])
+        oe.w = np.array([5.5, 4.0, 2.0, 0.5])
+        oe.vo = np.array([1.0, 2.0, 4.0, 1.5])
+        r, v = space.oe_2_rv(oe, mu=mu)
+        self.assertEqual(r.shape, (3, 4))
+        self.assertEqual(v.shape, (3, 4))
+        for i in range(4):
+            r1, v1 = space.oe_2_rv(oe[i], mu=mu)
+            np.testing.assert_allclose(r[:, i], r1, rtol=0.0, atol=1e-14)
+            np.testing.assert_allclose(v[:, i], v1, rtol=0.0, atol=1e-14)
+        # check independently using the orbit equation, the vis-viva equation and the angular momentum
+        p = oe.a * (1.0 - oe.e**2)
+        r_mag = np.sqrt(np.sum(r**2, axis=0))
+        np.testing.assert_allclose(r_mag, p / (1.0 + oe.e * np.cos(oe.vo)), rtol=1e-14)
+        np.testing.assert_allclose(np.sum(v**2, axis=0), mu * (2.0 / r_mag - 1.0 / oe.a), rtol=1e-13)
+        np.testing.assert_allclose(np.sum(r * v, axis=0) / r_mag, np.sqrt(mu / p) * oe.e * np.sin(oe.vo), atol=1e-14)
+        pole = np.vstack([np.sin(oe.i) * np.sin(oe.W), -np.sin(oe.i) * np.cos(oe.W), np.cos(oe.i)])
+        np.testing.assert_allclose(np.cross(r.T, v.T).T, np.sqrt(mu * p) * pole, rtol=0.0, atol=1e-13)
+        # height above the equator from the argument of latitude
+        np.testing.assert_allclose(r[2, :] / r_mag, np.sin(oe.i) * np.sin(oe.w + oe.vo), rtol=0.0, atol=1e-14)
+
+    def test_perifocal(self) -> None:
+        r, v, r_PQW, v_PQW, quat = space.oe_2_rv(self.oe, return_PQW=True)
+        np.testing.assert_allclose(r, self.r, rtol=0.0, atol=1e-14)
+        np.testing.assert_allclose(v, self.v, rtol=0.0, atol=1e-14)
+        r_mag = np.sqrt(np.sum(self.r**2))
+        exp = r_mag * np.array([np.cos(self.oe.vo), np.sin(self.oe.vo), 0.0])
+        np.testing.assert_allclose(r_PQW, exp, rtol=0.0, atol=1e-14)
+        np.testing.assert_allclose(space.quat_times_vector(quat, r_PQW), self.r, rtol=0.0, atol=1e-14)
+        np.testing.assert_allclose(space.quat_times_vector(quat, v_PQW), self.v, rtol=0.0, atol=1e-14)
+        # vectorized
+        out = space.oe_2_rv(self.oe.combine(self.oe), return_PQW=True)
+        for value, exp in zip(out, (r, v, r_PQW, v_PQW, quat)):
+            np.testing.assert_allclose(value, np.column_stack((exp, exp)), rtol=0.0, atol=1e-14)
+
+    def test_degrees(self) -> None:
+        for key in ("i", "W", "w", "vo"):
+            setattr(self.oe, key, np.rad2deg(getattr(self.oe, key)))
+        r, v = space.oe_2_rv(self.oe, unit=True)
+        np.testing.assert_allclose(r, self.r, rtol=0.0, atol=1e-14)
+        np.testing.assert_allclose(v, self.v, rtol=0.0, atol=1e-14)
 
     def test_zeros(self) -> None:
         # fmt: off
@@ -530,32 +799,17 @@ class Test_aerospace_oe_2_rv(unittest.TestCase):
         np.testing.assert_array_equal(r, r1)
         np.testing.assert_array_equal(v, v1)
 
-    @unittest.skip("Skip this slow test. Run for extra credit.")
-    def test_round_trip(self) -> None:  # pragma: no cover
-        oe = space.Elements(1)
-        for a in [0.1, 0.9, 1.0, 2.0, 10.0]:
-            for e in [0.01, 0.1, 0.5, 0.999]:  # 1.0, 2.0, 5.0, 1000., np.inf
-                for i in [0.001, 1 / 360, np.pi / 4, np.pi / 2, 3 * np.pi / 4]:
-                    for w in [0.0, np.pi / 4, np.pi / 2, np.pi, 3 * np.pi / 2, 2 * np.pi - 0.01]:
-                        for W in [0.0, np.pi / 4, np.pi / 2, np.pi, 3 * np.pi / 2, 2 * np.pi - 0.01]:
-                            for nu in [0.0, np.pi / 4, np.pi / 2, np.pi, 3 * np.pi / 2, 2 * np.pi - 0.01]:
-                                oe.a = a
-                                oe.e = e
-                                oe.i = i
-                                oe.W = W
-                                oe.w = w
-                                oe.vo = nu
-                                oe.type = space.OrbitType.elliptic  # if E < 0 else space.OrbitType.parabolic if E == 0 else
-                                oe.equatorial = i == 0
-                                oe.circular = e == 0
-                                r, v = space.oe_2_rv(oe)
-                                oe2 = space.rv_2_oe(r, v)
-                                np.testing.assert_array_almost_equal(oe.a, oe2.a, err_msg="a is different")
-                                np.testing.assert_array_almost_equal(oe.e, oe2.e, err_msg="e is different")
-                                np.testing.assert_array_almost_equal(oe.i, oe2.i, err_msg="i is different")
-                                np.testing.assert_array_almost_equal(oe.w, oe2.w, err_msg="w is different")
-                                np.testing.assert_array_almost_equal(oe.W, oe2.W, err_msg="W is different")
-                                np.testing.assert_array_almost_equal(oe.vo, oe2.vo, err_msg="nu is different")
+    def test_round_trip(self) -> None:
+        angles = [0.0, np.pi / 4, np.pi / 2, np.pi, 3 * np.pi / 2, 2 * np.pi - 0.01]
+        incs = [0.001, 1 / 360, np.pi / 4, np.pi / 2, 3 * np.pi / 4]
+        grid = np.meshgrid([0.1, 0.9, 1.0, 2.0, 10.0], [0.01, 0.1, 0.5, 0.999], incs, angles, angles, angles)
+        oe = space.Elements(grid[0].size)
+        oe.a, oe.e, oe.i, oe.W, oe.w, oe.vo = (x.ravel() for x in grid)
+        r, v = space.oe_2_rv(oe)
+        oe2 = space.rv_2_oe(r, v)
+        for key in ("a", "e", "i", "W", "w", "vo"):
+            np.testing.assert_array_almost_equal(getattr(oe2, key), getattr(oe, key), err_msg=f"{key} is different")
+        np.testing.assert_array_equal(oe2.type, space.OrbitType.elliptic)
 
 
 # %% aerospace.advance_true_anomaly
@@ -618,6 +872,11 @@ class Test_aerospace_advance_true_anomaly(unittest.TestCase):
         exp = -0.219717424647
         np.testing.assert_array_almost_equal(nu, exp, decimal=12)
 
+    def test_mixed_types(self) -> None:
+        with self.assertRaises(ValueError) as context:
+            space.advance_true_anomaly(1.0, np.array([0.5, 1.5]), 0.0, 1.0, 1.0)
+        self.assertEqual(str(context.exception), "All of the orbits must be the same type, but got eccentricities: [0.5 1.5]")
+
     def test_hyperbolic(self) -> None:
         a = -7e6
         e = 1.5
@@ -657,7 +916,9 @@ class Test_aerospace_advance_true_anomaly(unittest.TestCase):
 class Test_aerospace_advance_elements(unittest.TestCase):
     r"""
     Tests the aerospace.advance_elements function with the following cases:
-        TBD
+        Scalar
+        Vectorized
+        Broadcast
     """
 
     def test_scalar(self) -> None:
@@ -679,6 +940,50 @@ class Test_aerospace_advance_elements(unittest.TestCase):
         exp_elements.t = np.datetime64("2023-06-01T00:10:00")
         new_elements = space.advance_elements(elements, mu, time)
         self.assertEqual(new_elements, exp_elements)
+
+    def test_vectorized(self) -> None:
+        r = np.column_stack(([1.0, 0.2, 0.3], [1.0, 0.0, 0.1]))
+        v = np.column_stack(([0.1, 1.0, 0.4], [0.0, 1.05, 0.0]))
+        elements = space.rv_2_oe(r, v)
+        elements.t = np.full(2, np.datetime64("2023-06-01T00:00:00", "ns"))
+        # after a full period, everything but the time should be the same
+        new_elements = space.advance_elements(elements, 1.0, elements.T)
+        for key in ("a", "e", "i", "W", "w"):
+            np.testing.assert_array_equal(getattr(new_elements, key), getattr(elements, key))
+        for key in ("vo", "uo", "lo"):
+            err = np.mod(getattr(new_elements, key) - getattr(elements, key) + np.pi, 2 * np.pi) - np.pi
+            np.testing.assert_allclose(err, 0.0, rtol=0.0, atol=1e-10, err_msg=key)
+        np.testing.assert_allclose((new_elements.t - elements.t) / np.timedelta64(1, "s"), elements.T, rtol=1e-8)
+        # compare against integrating the equations of motion with small steps
+        time = 1.5
+        new_elements = space.advance_elements(elements, 1.0, time)
+        r2, v2 = space.oe_2_rv(new_elements)
+        # the angles from the new position should agree with the advanced ones
+        exp = space.rv_2_oe(r2, v2)
+        for key in ("vo", "uo", "lo"):
+            np.testing.assert_allclose(getattr(new_elements, key), getattr(exp, key), rtol=0.0, atol=1e-7, err_msg=key)
+        for i in range(2):
+            out = solve_ivp(
+                lambda _, y: np.hstack([y[3:], -y[:3] / np.sum(y[:3] ** 2) ** 1.5]),
+                (0.0, time),
+                np.hstack((r[:, i], v[:, i])),
+                rtol=1e-11,
+                atol=1e-12,
+            )
+            np.testing.assert_allclose(np.hstack((r2[:, i], v2[:, i])), out.y[:, -1], rtol=0.0, atol=1e-8)
+
+    def test_broadcast(self) -> None:
+        # one orbit at multiple times
+        elements = space.rv_2_oe(np.array([1.0, 0.2, 0.3]), np.array([0.1, 1.0, 0.4]))
+        elements.t = np.datetime64("2023-06-01T00:00:00", "ns")
+        time = np.array([0.0, 1.0, 2.0])
+        new_elements = space.advance_elements(elements, 1.0, time)
+        assert isinstance(new_elements.vo, np.ndarray)
+        for i in range(3):
+            exp = space.advance_true_anomaly(elements.a, elements.e, elements.vo, 1.0, time[i])
+            self.assertAlmostEqual(new_elements.vo[i], exp, 12)
+        np.testing.assert_array_equal(new_elements.a, np.full(3, elements.a))
+        np.testing.assert_allclose((new_elements.t - elements.t) / np.timedelta64(1, "s"), time, atol=1e-8)
 
 
 # %% Unit test execution

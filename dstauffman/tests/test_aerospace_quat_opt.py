@@ -92,7 +92,12 @@ class Test_aerospace_quat_from_axis_angle_single(unittest.TestCase):
 
     def test_null_axis(self) -> None:
         quat = space.quat_from_axis_angle_single(np.zeros(3), 0.1)
-        np.testing.assert_array_equal(quat, np.array([0.0, 0.0, 0.0, 1.0]), 14)
+        np.testing.assert_array_equal(quat, np.array([0.0, 0.0, 0.0, 1.0]))
+
+    def test_larger_angle(self) -> None:
+        # 5.1*pi is the same as -0.9*pi, which has a positive scalar
+        quat = space.quat_from_axis_angle_single(np.array([0.0, 1.0, 0.0]), 5.1 * np.pi)
+        np.testing.assert_array_almost_equal(quat, [0.0, -np.sin(0.45 * np.pi), 0.0, np.cos(0.45 * np.pi)], 14)
 
 
 # %% aerospace.quat_angle_diff_single
@@ -100,7 +105,8 @@ class Test_aerospace_quat_from_axis_angle_single(unittest.TestCase):
 class Test_aerospace_quat_angle_diff_single(unittest.TestCase):
     r"""
     Tests the aerospace.quat_angle_diff_single function with the following cases:
-        TBD
+        Nominal (x2)
+        Zero diff
     """
 
     def setUp(self) -> None:
@@ -167,6 +173,11 @@ class Test_aerospace_quat_from_rotation_vector_single(unittest.TestCase):
         quat = space.quat_from_rotation_vector_single(np.zeros(3))
         np.testing.assert_array_equal(quat, np.array([0.0, 0.0, 0.0, 1.0]))
 
+    def test_larger_angle(self) -> None:
+        # 5.1*pi is the same as -0.9*pi, which has a positive scalar
+        quat = space.quat_from_rotation_vector_single(np.array([0.0, 0.0, 5.1 * np.pi]))
+        np.testing.assert_array_almost_equal(quat, [0.0, 0.0, -np.sin(0.45 * np.pi), np.cos(0.45 * np.pi)], 14)
+
 
 # %% aerospace.quat_interp_single
 @unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
@@ -206,6 +217,13 @@ class Test_aerospace_quat_interp_single(unittest.TestCase):
             np.testing.assert_array_almost_equal(qout, self.qout[:, 3], 14)  # pragma: no cover
         else:
             np.testing.assert_array_almost_equal(qout, -self.qout[:, 3], 14)
+
+    def test_positive_scalar(self) -> None:
+        # interpolates past 180 degrees, where the sign needs to change
+        time = np.array([0.0, 1.0])
+        quat = np.column_stack((space.qrot_single(1, 0.9 * np.pi), space.qrot_single(1, 1.1 * np.pi)))
+        qout = space.quat_interp_single(time, quat, 0.9)
+        np.testing.assert_array_almost_equal(qout, [-np.sin(0.54 * np.pi), 0.0, 0.0, -np.cos(0.54 * np.pi)], 14)
 
     def test_extrapolation(self) -> None:
         with self.assertRaises(ValueError):

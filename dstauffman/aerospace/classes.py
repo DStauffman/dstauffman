@@ -15,7 +15,7 @@ import doctest
 from typing import Any, Literal, NotRequired, overload, TYPE_CHECKING, TypedDict, Unpack
 import unittest
 
-from dstauffman import chop_time, Frozen, HAVE_H5PY, HAVE_NUMPY, is_datetime, load_method, NP_DATETIME_FORM, NP_NAT, save_method
+from dstauffman import chop_time, Frozen, HAVE_H5PY, HAVE_NUMPY, is_datetime, load_method, NP_DATETIME_FORM, save_method
 
 if HAVE_H5PY:
     import h5py
@@ -91,7 +91,7 @@ def _chop_wrapper[T](
     tf : float or numpy.datetime64, optional
         Final time to keep, default is to go to the end
     include_last : bool, optional, default is True
-        Whether to include the point at the final time
+        Whether to include the point at the final time, otherwise it is part of the data after the final time
     inplace : bool, optional, default is False
         Whether to modify the original instance instead of a copy
     return_ends : bool, optional, default is False
@@ -122,20 +122,23 @@ def _chop_wrapper[T](
 
     """
     assert orig.time is not None, "You can't chop an uninitialized time field."  # type: ignore[attr-defined]
-    use_dates = is_datetime(orig.time)  # type: ignore[attr-defined]
+    # Note: infinity also works as an open bound for dates, while NaT does not
     if ti is None:
-        ti = NP_NAT if use_dates else -np.inf
+        ti = -np.inf
     if tf is None:
-        tf = NP_NAT if use_dates else np.inf
-    assert ti is not None
-    assert tf is not None
+        tf = np.inf
     if return_ends:
         left = copy.deepcopy(orig)
         right = copy.deepcopy(orig)
-        tl = NP_NAT if use_dates else -np.inf
-        tr = NP_NAT if use_dates else np.inf
-        chop_time(left, time_field="time", exclude=exclude, ti=tl, tf=ti, right=False)
-        chop_time(right, time_field="time", exclude=exclude, ti=tf, tf=tr, left=False)
+        # Note: when there isn't a bound, then there isn't any data past it, so mask everything out
+        if np.isfinite(ti):
+            chop_time(left, time_field="time", exclude=exclude, ti=-np.inf, tf=ti, right=False)
+        else:
+            chop_time(left, time_field="time", exclude=exclude, mask=False)
+        if np.isfinite(tf):
+            chop_time(right, time_field="time", exclude=exclude, ti=tf, tf=np.inf, left=not include_last)
+        else:
+            chop_time(right, time_field="time", exclude=exclude, mask=False)
     out = orig if inplace else copy.deepcopy(orig)
     chop_time(out, time_field="time", exclude=exclude, ti=ti, tf=tf, right=include_last)
     if subclasses is not None:
@@ -247,8 +250,9 @@ class KfInnov(Frozen):
         assert kfinnov2.time is not None
         kfinnov.time = np.hstack((self.time, kfinnov2.time))  # type: ignore[assignment]
         # TODO: deal with Nones
-        kfinnov.innov = np.column_stack((self.innov, kfinnov2.innov))  # type: ignore[arg-type]
-        kfinnov.norm = np.column_stack((self.norm, kfinnov2.norm))  # type: ignore[arg-type]
+        # Note: hstack works on the time axis for both 1D (single axis) and 2D data
+        kfinnov.innov = np.hstack((self.innov, kfinnov2.innov))  # type: ignore[arg-type]
+        kfinnov.norm = np.hstack((self.norm, kfinnov2.norm))  # type: ignore[arg-type]
         kfinnov.status = np.hstack((self.status, kfinnov2.status))  # type: ignore[arg-type]
         if self.fploc is not None and kfinnov2.fploc is not None:
             kfinnov.fploc = np.column_stack((self.fploc, kfinnov2.fploc))
@@ -446,17 +450,19 @@ class Kf(Frozen):
                                 value = [x.decode("utf-8") for x in value]
                             elif subfield == "time":
                                 if value.dtype == np.int64:
-                                    value.dtype = NP_DATETIME_FORM
+                                    value = value.view(NP_DATETIME_FORM)
                             elif isinstance(value, bytes):
                                 value = value.decode("utf-8")
                             setattr(getattr(out, field), subfield, value)
                     else:
                         value = grp[field][()]
-                        if field == "chan":
+                        if field == "_subclasses":
+                            value = frozenset(x.decode("utf-8") for x in value)
+                        elif field == "chan":
                             value = [x.decode("utf-8") for x in value]
                         elif field == "time":
                             if value.dtype == np.int64:
-                                value.dtype = NP_DATETIME_FORM
+                                value = value.view(NP_DATETIME_FORM)
                         elif isinstance(value, bytes):
                             value = value.decode("utf-8")
                         setattr(out, field, value)
@@ -481,7 +487,7 @@ class Kf(Frozen):
         kf.active = self.active.copy() if self.active is not None else None  # TODO: assert that they are the same?
         for field in frozenset({"att", "pos", "vel", "state", "covar"}):
             if (x := getattr(self, field)) is not None and (y := getattr(kf2, field)) is not None:
-                setattr(kf, field, np.column_stack((x, y)))
+                setattr(kf, field, np.hstack((x, y)))  # works for 1D (single state) and 2D data
         for sub in self._subclasses:
             setattr(kf, sub, getattr(self, sub).combine(getattr(kf2, sub), inplace=inplace))
         return kf
@@ -604,13 +610,13 @@ class KfRecord(Frozen):
             Name of the file to save
 
         """
-        convert_times = hasattr(self.time, "dtype") and np.issubdtype(self.time.dtype, np.datetime64)  # type: ignore[union-attr]
-        if convert_times:
-            orig_type = self.time.dtype  # type: ignore[union-attr]
-            self.time.dtype = np.int64  # type: ignore[misc, union-attr]
-        save_method(self, filename=filename)
-        if convert_times:
-            self.time.dtype = orig_type  # type: ignore[misc, union-attr]
+        orig_time = self.time
+        if orig_time is not None and is_datetime(orig_time):
+            self.time = orig_time.view(np.int64)  # type: ignore[assignment]
+        try:
+            save_method(self, filename=filename)
+        finally:
+            self.time = orig_time
 
     @classmethod
     def load(cls, filename: Path | None = None) -> KfRecord:
@@ -624,8 +630,8 @@ class KfRecord(Frozen):
 
         """
         out: KfRecord = load_method(cls, filename=filename)
-        if hasattr(out.time, "dtype") and out.time.dtype == np.int64:  # type: ignore[union-attr]
-            out.time.dtype = NP_DATETIME_FORM  # type: ignore[misc, union-attr]
+        if out.time is not None and out.time.dtype == np.int64:
+            out.time = out.time.view(NP_DATETIME_FORM)
         return out
 
     def combine(self, kfrecord2: KfRecord, /, *, inplace: bool = False) -> KfRecord:

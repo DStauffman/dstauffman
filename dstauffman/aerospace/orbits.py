@@ -309,6 +309,8 @@ def two_line_elements(line1: str, line2: str) -> Elements:
         year = int(line1[18:20])
     except Exception as exc:
         raise ValueError(f"Error reading year from line1: {line1}") from exc
+    # two digit years are defined to be from 1957 to 2056
+    year += 1900 if year >= 57 else 2000
 
     try:
         day = float(line1[20:32])
@@ -318,7 +320,7 @@ def two_line_elements(line1: str, line2: str) -> Elements:
     try:
         i = float(line2[8:16])
     except Exception as exc:
-        raise ValueError("fError reading inclination (i) from line2: {line2}") from exc
+        raise ValueError(f"Error reading inclination (i) from line2: {line2}") from exc
     i = d_2_r(i)
 
     try:
@@ -357,7 +359,7 @@ def two_line_elements(line1: str, line2: str) -> Elements:
 
     # fmt: off
     time = (
-        (dt.datetime(2000 + year, 1, 1, 0, 0, 0) - dt.datetime(2000, 1, 1, 0, 0, 0)).days
+        (dt.datetime(year, 1, 1, 0, 0, 0) - dt.datetime(2000, 1, 1, 0, 0, 0)).days
         + JULIAN["jd_2000_01_01"] - 0.5 + day - 1
     )
 
@@ -409,6 +411,8 @@ def rv_2_oe(r: _N, v: _N, mu: _FN = 1.0, unit: bool = False, precision: float = 
     -----
     #.  Written by David C. Stauffer for AA279 on 24 April 2007.
     #.  Translated into Python by David C. Stauffer in July 2021.
+    #.  Equatorial orbits don't have an ascending node, so W is zero and w is measured from the X axis.
+    #.  Circular orbits don't have a periapsis, so w is zero and vo is measured from the ascending node.
 
     Examples
     --------
@@ -479,7 +483,9 @@ def rv_2_oe(r: _N, v: _N, mu: _FN = 1.0, unit: bool = False, precision: float = 
     w = np.divide(dot(n, e), n_mag * e_mag, where=ix, out=np.zeros_like(e_mag))
     _fix_instab(w, precision=precision)
     w = np.arccos(w, where=ix, out=w)
-    w = np.subtract(TAU, w, out=w, where=ix & (e[2, ...] < -precision))
+    # Note: e[2] is always zero for equatorial orbits, so also check for periapsis being behind the node in the orbit plane
+    behind_node = _zero_divide(dot(cross(n, e), h), n_mag * norm_h) < -precision
+    w = np.subtract(TAU, w, out=w, where=ix & ((e[2, ...] < -precision) | behind_node))
     w[ix & ~np.isreal(w)] = PI
 
     # vo
@@ -488,6 +494,12 @@ def rv_2_oe(r: _N, v: _N, mu: _FN = 1.0, unit: bool = False, precision: float = 
     _fix_instab(vo, precision=precision)
     vo = np.arccos(vo, where=ix, out=vo)
     vo = np.subtract(TAU, vo, out=vo, where=ix & (dot(r, v) < -precision))
+
+    # Note: circular orbits don't have a periapsis, so w is zero and vo is measured from the node (in the direction of motion)
+    ix = (e_mag < precision) & (norm_r > precision)
+    from_node = np.arctan2(_zero_divide(dot(cross(n, r), h), norm_h), dot(n, r))
+    vo = np.mod(from_node, TAU, where=ix, out=vo)
+    vo[np.abs(vo - TAU) < precision] = 0.0
 
     # uo
     uo = np.asanyarray(np.mod(w + vo, TAU))
@@ -740,7 +752,7 @@ def advance_true_anomaly(a: _FN, e: _FN, vo: _FN, mu: _FN, time: _FN) -> _FN:
         # calculate the new true anomaly from the eccentric anomaly
         nu = anomaly_hyperbolic_2_true(F, e)
     else:
-        raise ValueError(f'Unexpected orbit type: "{type}"')
+        raise ValueError(f"All of the orbits must be the same type, but got eccentricities: {e}")
     return nu
 
 
@@ -760,7 +772,8 @@ def advance_elements(elements: Elements, mu: _FN, time: _FN) -> Elements:
 
     Notes
     -----
-    #.  The only parameters that will change are the true anomaly and the time stamp.
+    #.  The only parameters that will change are the true anomaly, the angles that depend on it (the
+        argument of latitude and the true longitude) and the time stamp.
 
     Examples
     --------
@@ -807,6 +820,9 @@ def advance_elements(elements: Elements, mu: _FN, time: _FN) -> Elements:
             setattr(new_elements, key, np.broadcast_to(value, nu.shape))  # type: ignore[union-attr]
     # store update variables
     new_elements.vo = nu
+    # Note: these are based on the change in angle, so they stay as NaN if they were never set
+    new_elements.uo = np.mod(elements.uo + (nu - elements.vo), TAU)
+    new_elements.lo = np.mod(elements.lo + (nu - elements.vo), TAU)
     new_elements.t = elements.t + NP_ONE_DAY * (time / JULIAN["day"])
     return new_elements
 

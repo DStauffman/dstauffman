@@ -904,7 +904,7 @@ def quat_eci_2_ecf(time_jd: _FN, ignore_nutation: bool = False) -> _Q:
     >>> I2F = quat_eci_2_ecf(time_jd)
     >>> with np.printoptions(precision=8):
     ...     print(I2F)
-    [-1.01100010e-03  5.13279932e-04 -8.85626371e-01  4.64397077e-01]
+    [-1.01100889e-03  5.13262618e-04 -8.85634324e-01  4.64381910e-01]
 
     """
     # days since J2000 and time in julian centuries
@@ -943,7 +943,8 @@ def quat_eci_2_ecf(time_jd: _FN, ignore_nutation: bool = False) -> _Q:
 
     # Earth rotation corrections
     Delta = d_2_r(125.004_555_01) + ARCSEC2RAD * (-6_962_890.5431 * T + 7.4722 * T2 + 0.007_702 * T3 - 0.000_059_39 * T4)
-    Ee = 1.0 / 15.0 * (delta_psi * np.cos(epsilon_a) + 0.002_64 * ARCSEC2RAD * np.sin(Delta) + 0.000_06 * ARCSEC2RAD * np.sin(2.0 * Delta))  # fmt: skip
+    # Note: everything is in radians, so the almanac's factor of 1/15 (arcseconds to seconds of time) doesn't apply
+    Ee = delta_psi * np.cos(epsilon_a) + 0.002_64 * ARCSEC2RAD * np.sin(Delta) + 0.000_06 * ARCSEC2RAD * np.sin(2.0 * Delta)
     gmst = jd_2_sidereal(time_jd)
     gast = gmst + Ee
     Q = quat_mult(qrot(3, gast), M)

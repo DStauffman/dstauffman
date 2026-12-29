@@ -9,6 +9,7 @@ Notes
 
 # %% Imports
 import copy
+from typing import Any
 import unittest
 
 from slog import capture_output
@@ -21,13 +22,148 @@ if HAVE_NUMPY:
 
 
 # %% aerospace.classes._chop_wrapper
+@unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
 class Test_aerospace_classes__chop_wrapper(unittest.TestCase):
     r"""
     Tests the aerospace.classes._chop_wrapper function with the following cases:
-        TBD
+        Nominal
+        No bounds
+        One bound
+        Exclude last
+        Inplace
+        Return ends
+        Return ends while excluding last
+        Return ends with one or no bounds
+        Dates
+        Subclasses
+        No time
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.innov = space.KfInnov(name="Gnd", num_innovs=6, num_axes=2)
+        self.innov.time = np.arange(6.0)
+        self.innov.innov = np.vstack((np.arange(6.0), np.arange(10.0, 16.0)))
+        self.innov.status = np.arange(20, 26)
+        self.exclude = {"name", "chan", "units"}
+
+    def _check(self, innov: space.KfInnov, start: int, stop: int) -> None:
+        r"""Checks that all the fields have the given points, and that the other fields are kept."""
+        np.testing.assert_array_equal(innov.time, np.arange(float(start), float(stop)))
+        exp = np.vstack((np.arange(float(start), float(stop)), np.arange(10.0 + start, 10.0 + stop)))
+        np.testing.assert_array_equal(innov.innov, exp)
+        np.testing.assert_array_equal(innov.status, np.arange(20 + start, 20 + stop))
+        self.assertEqual(innov.name, "Gnd")
+        self.assertEqual(innov.chan, ["", ""])
+        self.assertIsNone(innov.snr)
+
+    def test_nominal(self) -> None:
+        out = space.classes._chop_wrapper(self.innov, self.exclude, ti=2.0, tf=4.0)
+        self._check(out, 2, 5)
+        self.assertIsNot(out, self.innov)
+        self._check(self.innov, 0, 6)
+
+    def test_no_bounds(self) -> None:
+        out = space.classes._chop_wrapper(self.innov, self.exclude)
+        self._check(out, 0, 6)
+        self.assertIsNot(out, self.innov)
+
+    def test_one_bound(self) -> None:
+        self._check(space.classes._chop_wrapper(self.innov, self.exclude, ti=2.0), 2, 6)
+        self._check(space.classes._chop_wrapper(self.innov, self.exclude, tf=2.0), 0, 3)
+
+    def test_exclude_last(self) -> None:
+        self._check(space.classes._chop_wrapper(self.innov, self.exclude, ti=2.0, tf=4.0, include_last=False), 2, 4)
+
+    def test_inplace(self) -> None:
+        out = space.classes._chop_wrapper(self.innov, self.exclude, ti=2.0, tf=4.0, inplace=True)
+        self.assertIs(out, self.innov)
+        self._check(out, 2, 5)
+
+    def test_return_ends(self) -> None:
+        for inplace in (False, True):
+            with self.subTest(inplace=inplace):
+                orig = copy.deepcopy(self.innov)
+                left, out, right = space.classes._chop_wrapper(
+                    orig, self.exclude, ti=2.0, tf=4.0, return_ends=True, inplace=inplace
+                )
+                self._check(left, 0, 2)
+                self._check(out, 2, 5)
+                self._check(right, 5, 6)
+                self.assertEqual(out is orig, inplace)
+
+    def test_return_ends_exclude_last(self) -> None:
+        # the final time should move to the right side, and not be dropped
+        kf = space.Kf(num_points=6, num_states=2)
+        kf.time = np.arange(6.0)
+        kf.innov = self.innov
+        left, out, right = kf.chop(ti=2.0, tf=4.0, include_last=False, return_ends=True)
+        np.testing.assert_array_equal(left.time, np.array([0.0, 1.0]))
+        np.testing.assert_array_equal(out.time, np.array([2.0, 3.0]))
+        np.testing.assert_array_equal(right.time, np.array([4.0, 5.0]))
+        self._check(left.innov, 0, 2)
+        self._check(out.innov, 2, 4)
+        self._check(right.innov, 4, 6)
+
+    def test_return_ends_one_bound(self) -> None:
+        # without a bound, there isn't any data on that side of it
+        date_zero = np.datetime64("2021-07-01T12:00:00", NP_DATETIME_UNITS)
+        dates = date_zero + np.arange(6) * np.timedelta64(1, "s")
+        for time in (np.arange(6.0), dates):
+            kf = space.Kf(num_points=6, num_states=2)
+            kf.time = time
+            kf.innov.time = time[1:]
+            # fmt: off
+            cases: tuple[tuple[dict[str, Any], int, int], ...] = (
+                ({"ti": time[2]}, 2, 6),
+                ({"tf": time[2]}, 0, 3),
+                ({"tf": time[2], "include_last": False}, 0, 2),
+                ({}, 0, 6),
+                ({"ti": -np.inf, "tf": np.inf}, 0, 6),
+            )
+            # fmt: on
+            for kwargs, start, stop in cases:
+                with self.subTest(dtype=time.dtype, kwargs=kwargs):
+                    left, out, right = kf.chop(return_ends=True, **kwargs)
+                    for this, ix1, ix2 in ((left, 0, start), (out, start, stop), (right, stop, 6)):
+                        np.testing.assert_array_equal(this.time, time[ix1:ix2])
+                        np.testing.assert_array_equal(this.innov.time, time[max(ix1, 1) : ix2])
+                        self.assertEqual(this.state.shape, (2, ix2 - ix1))  # type: ignore[union-attr]
+
+    def test_dates(self) -> None:
+        date_zero = np.datetime64("2021-07-01T12:00:00", NP_DATETIME_UNITS)
+        time = date_zero + np.arange(6) * np.timedelta64(1, "s")
+        self.innov.time = time
+        out = space.classes._chop_wrapper(self.innov, self.exclude, ti=time[2])
+        np.testing.assert_array_equal(out.time, time[2:])
+        out = space.classes._chop_wrapper(self.innov, self.exclude, tf=time[2])
+        np.testing.assert_array_equal(out.time, time[:3])
+        left, out, right = space.classes._chop_wrapper(self.innov, self.exclude, ti=time[2], tf=time[4], return_ends=True)
+        np.testing.assert_array_equal(left.time, time[:2])
+        np.testing.assert_array_equal(out.time, time[2:5])
+        np.testing.assert_array_equal(right.time, time[5:])
+
+    def test_subclasses(self) -> None:
+        kf = space.Kf(num_points=4, num_states=2)
+        kf.time = np.array([0.0, 2.0, 4.0, 6.0])
+        kf.innov = self.innov
+        exclude = {"name", "chan", "active", "istate", "innov"}
+        out = space.classes._chop_wrapper(kf, exclude, ti=2.0, tf=4.0, subclasses={"innov"})
+        np.testing.assert_array_equal(out.time, np.array([2.0, 4.0]))
+        self._check(out.innov, 2, 5)
+        self._check(kf.innov, 0, 6)
+        left, out, right = space.classes._chop_wrapper(kf, exclude, ti=2.0, tf=4.0, return_ends=True, subclasses={"innov"})
+        np.testing.assert_array_equal(left.time, np.array([0.0]))
+        np.testing.assert_array_equal(out.time, np.array([2.0, 4.0]))
+        np.testing.assert_array_equal(right.time, np.array([6.0]))
+        self._check(left.innov, 0, 2)
+        self._check(out.innov, 2, 5)
+        self._check(right.innov, 5, 6)
+
+    @unittest.skipIf(not __debug__, "Skipping due to __debug__ mode being off.")
+    def test_no_time(self) -> None:
+        with self.assertRaises(AssertionError) as context:
+            space.classes._chop_wrapper(space.KfInnov(), self.exclude)
+        self.assertEqual(str(context.exception), "You can't chop an uninitialized time field.")
 
 
 # %% aerospace.KfInnov
@@ -38,7 +174,7 @@ class Test_aerospace_KfInnov(unittest.TestCase):
         Nominal
         Copy
         Deep copy
-        Combine (x3 - nominal, empty, inplace)
+        Combine (x6 - nominal, single axis, to empty, to empty inplace, with empty, inplace)
         Chopping (x3 - nominal, inplace, return ends)
     """
 
@@ -130,6 +266,37 @@ class Test_aerospace_KfInnov(unittest.TestCase):
         self.assertEqual(innov3.status.shape, (90,))
         self.assertIsNone(innov3.fploc)
         self.assertIsNone(innov3.snr)
+
+    def test_combine_single_axis(self) -> None:
+        innov1 = space.KfInnov(num_innovs=3, num_axes=1)
+        innov1.innov = np.array([1.0, 2.0, 3.0])
+        innov1.norm = np.array([0.1, 0.2, 0.3])
+        for num in (3, 2):
+            with self.subTest(num=num):
+                innov2 = space.KfInnov(num_innovs=num, num_axes=1)
+                innov2.innov = np.arange(4.0, 4.0 + num)
+                innov2.norm = np.arange(4.0, 4.0 + num) / 10.0
+                innov3 = innov1.combine(innov2)
+                np.testing.assert_array_equal(innov3.innov, np.arange(1.0, 4.0 + num))
+                assert innov3.norm is not None
+                np.testing.assert_allclose(innov3.norm, np.arange(1.0, 4.0 + num) / 10.0, rtol=1e-14)
+
+    def test_combine_to_empty_inplace(self) -> None:
+        innov1 = space.KfInnov(name="Name 1")
+        innov2 = space.KfInnov(name="Name 2", units="m", num_innovs=5, num_axes=2)
+        innov1.combine(innov2, inplace=True)
+        self.assertEqual(innov1.name, "Name 2")
+        self.assertEqual(innov1.units, "m")
+        np.testing.assert_array_equal(innov1.time, innov2.time)
+        np.testing.assert_array_equal(innov1.innov, innov2.innov)
+
+    def test_combine_with_empty(self) -> None:
+        innov1 = space.KfInnov(name="Name 1", num_innovs=5, num_axes=2)
+        innov2 = innov1.combine(space.KfInnov(name="Name 2"))
+        self.assertIsNot(innov1, innov2)
+        self.assertEqual(innov2.name, "Name 1")
+        np.testing.assert_array_equal(innov1.time, innov2.time)
+        self.assertIs(innov1.combine(space.KfInnov(), inplace=True), innov1)
 
     def test_combine_to_empty(self) -> None:
         innov1 = space.KfInnov()
@@ -285,7 +452,12 @@ class Test_aerospace_KfInnov(unittest.TestCase):
 class Test_aerospace_Kf(unittest.TestCase):
     r"""
     Tests the aerospace.Kf class with the following cases:
-        TBD
+        Nominal
+        Active states
+        Custom innovations
+        Save and load (x5 - nominal, dates, chop and combine after loading, no filename to save or load)
+        Combine (x7 - nominal, single state, custom innovations, to empty, to empty inplace, with empty, inplace)
+        Chopping (x4 - nominal, inplace, return ends, custom innovations)
     """
 
     def setUp(self) -> None:
@@ -316,6 +488,123 @@ class Test_aerospace_Kf(unittest.TestCase):
         kf2 = space.Kf.load(self.filename)
         self.assertEqual(kf.chan, kf2.chan)
         np.testing.assert_array_equal(kf.time, kf2.time)
+
+    @unittest.skipIf(not HAVE_H5PY, "Skipping due to missing h5py dependency.")
+    def test_save_and_load_dates(self) -> None:
+        kf = space.Kf(name="Test", num_points=3, num_states=2, num_axes=2, num_innovs=4, time_dtype=NP_DATETIME_FORM)
+        kf.time = self.date_zero + np.arange(3) * np.timedelta64(1, "s")
+        kf.state = self.prng.random((2, 3))
+        kf.innov.name = "GPS"
+        kf.innov.units = "m"
+        kf.innov.chan = ["X", "Y"]
+        kf.innov.time = self.date_zero + np.arange(4) * np.timedelta64(500, "ms")
+        kf.innov.innov = self.prng.random((2, 4))
+        kf.save(self.filename)
+        kf2 = space.Kf.load(self.filename)
+        self.assertEqual(kf2.name, "Test")
+        self.assertEqual(kf2.time.dtype, NP_DATETIME_FORM)  # type: ignore[union-attr]
+        np.testing.assert_array_equal(kf2.time, kf.time)
+        np.testing.assert_array_equal(kf2.state, kf.state)
+        self.assertEqual(kf2.innov.name, "GPS")
+        self.assertEqual(kf2.innov.units, "m")
+        self.assertEqual(kf2.innov.chan, ["X", "Y"])
+        self.assertEqual(kf2.innov.time.dtype, NP_DATETIME_FORM)
+        np.testing.assert_array_equal(kf2.innov.time, kf.innov.time)
+        np.testing.assert_array_equal(kf2.innov.innov, kf.innov.innov)
+
+    @unittest.skipIf(not HAVE_H5PY, "Skipping due to missing h5py dependency.")
+    def test_use_after_load(self) -> None:
+        kf = space.Kf(num_points=5, num_states=2, num_axes=2, num_innovs=5)
+        kf.time = np.arange(5.0)
+        kf.innov.time = np.arange(5.0) + 0.5
+        kf.save(self.filename)
+        kf2 = space.Kf.load(self.filename)
+        self.assertEqual(kf2._subclasses, frozenset({"innov"}))
+        kf3 = kf2.chop(ti=1.0, tf=3.0)
+        np.testing.assert_array_equal(kf3.time, np.array([1.0, 2.0, 3.0]))
+        np.testing.assert_array_equal(kf3.innov.time, np.array([1.5, 2.5]))
+        kf4 = kf2.combine(kf)
+        self.assertEqual(kf4.time.shape, (10,))  # type: ignore[union-attr]
+        self.assertEqual(kf4.innov.time.shape, (10,))
+        kf3.save(self.filename)
+        np.testing.assert_array_equal(space.Kf.load(self.filename).innov.time, np.array([1.5, 2.5]))
+
+    def test_save_no_filename(self) -> None:
+        space.Kf().save(None)
+        self.assertFalse(self.filename.exists())
+
+    def test_load_no_filename(self) -> None:
+        with self.assertRaises(ValueError) as context:
+            space.Kf.load(None)
+        self.assertEqual(str(context.exception), "No file specified to load.")
+
+    def test_active_states(self) -> None:
+        active = np.array([0, 2, 5])
+        kf = space.Kf(num_points=4, num_states=6, active_states=active)
+        np.testing.assert_array_equal(kf.active, active)
+        self.assertEqual(kf.state.shape, (3, 4))  # type: ignore[union-attr]
+        self.assertEqual(kf.covar.shape, (3, 4))  # type: ignore[union-attr]
+        self.assertEqual(kf.istate.shape, (6,))  # type: ignore[union-attr]
+        self.assertEqual(kf.chan, [""] * 6)
+
+    def _get_custom_kf(self, start: float) -> space.Kf:
+        r"""Gets a structure that has two different types of innovations."""
+        kf = space.Kf(num_points=3, num_states=2, innov_class={"gps": space.KfInnov, "att_innov": space.KfInnov}, num_innovs=3, num_axes=2)  # fmt: skip
+        kf.time = start + np.arange(3.0)
+        kf.gps.time = start + np.arange(3.0) + 0.25  # type: ignore[attr-defined]
+        kf.att_innov.time = start + np.arange(3.0) + 0.75  # type: ignore[attr-defined]
+        return kf
+
+    def test_custom_innovations(self) -> None:
+        kf = space.Kf(innov_class=space.KfInnov, innov_chan=["X"], units="m")
+        self.assertIsInstance(kf.innov, space.KfInnov)
+        self.assertEqual(kf.innov.chan, ["X"])
+        self.assertEqual(kf.innov.units, "m")
+        kf = self._get_custom_kf(0.0)
+        self.assertFalse(hasattr(kf, "innov"))
+        self.assertIsInstance(kf.gps, space.KfInnov)  # type: ignore[attr-defined]
+        self.assertIsInstance(kf.att_innov, space.KfInnov)  # type: ignore[attr-defined]
+
+    def test_combine_custom(self) -> None:
+        kf = self._get_custom_kf(0.0).combine(self._get_custom_kf(3.0))
+        np.testing.assert_array_equal(kf.time, np.arange(6.0))
+        np.testing.assert_array_equal(kf.gps.time, np.arange(6.0) + 0.25)  # type: ignore[attr-defined]
+        np.testing.assert_array_equal(kf.att_innov.time, np.arange(6.0) + 0.75)  # type: ignore[attr-defined]
+
+    def test_chop_custom(self) -> None:
+        kf = self._get_custom_kf(0.0).chop(ti=0.5, tf=2.5)
+        np.testing.assert_array_equal(kf.time, np.array([1.0, 2.0]))
+        np.testing.assert_array_equal(kf.gps.time, np.array([1.25, 2.25]))  # type: ignore[attr-defined]
+        np.testing.assert_array_equal(kf.att_innov.time, np.array([0.75, 1.75]))  # type: ignore[attr-defined]
+
+    def test_combine_single_state(self) -> None:
+        kf1 = space.Kf(num_points=3, num_states=1, num_innovs=2, num_axes=1)
+        kf1.state = np.array([1.0, 2.0, 3.0])
+        for num in (3, 2):
+            with self.subTest(num=num):
+                kf2 = space.Kf(num_points=num, num_states=1, num_innovs=4, num_axes=1)
+                kf2.state = np.arange(4.0, 4.0 + num)
+                kf3 = kf1.combine(kf2)
+                np.testing.assert_array_equal(kf3.state, np.arange(1.0, 4.0 + num))
+                self.assertEqual(kf3.covar.shape, (3 + num,))  # type: ignore[union-attr]
+                self.assertEqual(kf3.att.shape, (4, 3 + num))  # type: ignore[union-attr]
+                self.assertEqual(kf3.innov.innov.shape, (6,))
+
+    def test_combine_to_empty_inplace(self) -> None:
+        kf1 = space.Kf(name="Name 1")
+        kf2 = space.Kf(name="Name 2", num_points=5, num_states=2, num_innovs=3, num_axes=2)
+        kf1.combine(kf2, inplace=True)
+        self.assertEqual(kf1.name, "Name 2")
+        np.testing.assert_array_equal(kf1.time, kf2.time)
+        self.assertEqual(kf1.innov.innov.shape, (2, 3))
+
+    def test_combine_with_empty(self) -> None:
+        kf1 = space.Kf(name="Name 1", num_points=5, num_states=2)
+        kf2 = kf1.combine(space.Kf(name="Name 2"))
+        self.assertIsNot(kf1, kf2)
+        self.assertEqual(kf2.name, "Name 1")
+        np.testing.assert_array_equal(kf1.time, kf2.time)
+        self.assertIs(kf1.combine(space.Kf(), inplace=True), kf1)
 
     def test_combine_nominal(self) -> None:
         kf1 = space.Kf(
@@ -535,12 +824,15 @@ class Test_aerospace_KfRecord(unittest.TestCase):
         With sizes
         Different time type
         Printing (x2)
-        Combine (x3 - nominal, empty, inplace)
+        Keep subset (x2 - nominal, empty)
+        Save and load (x2 - nominal, dates)
+        Combine (x5 - nominal, to empty, to empty inplace, with empty, inplace)
         Chopping (x3 - nominal, inplace, return ends)
     """
 
     def setUp(self) -> None:
         self.fields = ("time", "P", "stm", "H", "Pz", "K", "z")
+        self.filename = get_tests_dir() / "test_kf_record.hdf5"
         self.date_zero = np.datetime64("2021-07-01T12:00:00", NP_DATETIME_UNITS)
 
     def test_nominal(self) -> None:
@@ -605,6 +897,62 @@ class Test_aerospace_KfRecord(unittest.TestCase):
         ctx.close()
         self.assertEqual(lines[0], "KfRecord")
         self.assertEqual(lines[1], " time = <ndarray float64 (5,)>")
+
+    def _fill(self, kf_record: space.KfRecord) -> None:
+        r"""Fills all the fields but time with random values."""
+        prng = np.random.default_rng()
+        for key in self.fields[1:]:
+            setattr(kf_record, key, prng.random(getattr(kf_record, key).shape))
+
+    def test_keep_subset(self) -> None:
+        for ix in (np.array([0, 3]), np.array([True, False, False, True, False])):
+            with self.subTest(dtype=ix.dtype):
+                kf_record = space.KfRecord(num_points=5, num_states=4, num_active=3, num_axes=2)
+                kf_record.time = np.arange(5.0)
+                self._fill(kf_record)
+                orig = copy.deepcopy(kf_record)
+                kf_record.keep_subset(ix)
+                np.testing.assert_array_equal(kf_record.time, np.array([0.0, 3.0]))
+                for key in self.fields:
+                    np.testing.assert_array_equal(getattr(kf_record, key), getattr(orig, key)[..., [0, 3]], key)
+
+    def test_keep_subset_empty(self) -> None:
+        kf_record = space.KfRecord()
+        kf_record.keep_subset(np.array([0, 1]))
+        for key in self.fields:
+            self.assertIsNone(getattr(kf_record, key))
+
+    @unittest.skipIf(not HAVE_H5PY, "Skipping due to missing h5py dependency.")
+    def test_save_and_load(self) -> None:
+        for use_dates in (False, True):
+            with self.subTest(use_dates=use_dates):
+                kf_record = space.KfRecord(num_points=5, num_states=4, num_active=3, num_axes=2)
+                self._fill(kf_record)
+                time = self.date_zero + np.arange(5) * np.timedelta64(1, "s") if use_dates else np.arange(5.0)
+                kf_record.time = time.copy()
+                kf_record.save(self.filename)
+                # saving shouldn't change the original
+                self.assertEqual(kf_record.time.dtype, time.dtype)
+                np.testing.assert_array_equal(kf_record.time, time)
+                kf_record2 = space.KfRecord.load(self.filename)
+                self.assertEqual(kf_record2.time.dtype, time.dtype)  # type: ignore[union-attr]
+                for key in self.fields:
+                    np.testing.assert_array_equal(getattr(kf_record2, key), getattr(kf_record, key), key)
+
+    def test_combine_to_empty_inplace(self) -> None:
+        kf_record1 = space.KfRecord()
+        kf_record2 = space.KfRecord(num_points=5, num_states=4, num_active=3, num_axes=2)
+        kf_record1.combine(kf_record2, inplace=True)
+        for key in self.fields:
+            np.testing.assert_array_equal(getattr(kf_record1, key), getattr(kf_record2, key), key)
+
+    def test_combine_with_empty(self) -> None:
+        kf_record1 = space.KfRecord(num_points=5, num_states=4, num_active=3, num_axes=2)
+        kf_record2 = kf_record1.combine(space.KfRecord())
+        self.assertIsNot(kf_record1, kf_record2)
+        for key in self.fields:
+            np.testing.assert_array_equal(getattr(kf_record1, key), getattr(kf_record2, key), key)
+        self.assertIs(kf_record1.combine(space.KfRecord(), inplace=True), kf_record1)
 
     def test_combine_nominal(self) -> None:
         kf_record1 = space.KfRecord(num_points=30, num_states=9, num_active=6, num_axes=3, time_dtype=float)
@@ -690,6 +1038,7 @@ class Test_aerospace_KfRecord(unittest.TestCase):
 
     def test_chop_return_ends(self) -> None:
         kf_record = space.KfRecord(num_points=60, num_states=6, num_active=3, num_axes=2, time_dtype=float)
+        kf_record.time[:] = np.arange(60.0)  # type: ignore[index]
         kf_record3, kf_record2, kf_record4 = kf_record.chop(ti=10, tf=20, return_ends=True)
         self.assertIsNot(kf_record, kf_record2)
         np.testing.assert_array_equal(kf_record2.time, np.arange(10.0, 21.0))
@@ -713,6 +1062,9 @@ class Test_aerospace_KfRecord(unittest.TestCase):
         self.assertEqual(kf_record4.Pz.shape, (2, 2, 39), "Pz shape mismatch.")  # type: ignore[union-attr]
         self.assertEqual(kf_record4.K.shape, (3, 2, 39), "K shape mismatch.")  # type: ignore[union-attr]
         self.assertEqual(kf_record4.z.shape, (2, 39), "z shape mismatch.")  # type: ignore[union-attr]
+
+    def tearDown(self) -> None:
+        self.filename.unlink(missing_ok=True)
 
 
 # %% Simple instantiation tests without numpy

@@ -26,6 +26,14 @@
 * Fixed `execute` and `execute_wrapper` to use the given `env` values, which were being ignored.
 * Fixed `dcs tests` to use the verbose option with the unittest runner, where it was being ignored.
 * Fixed `get_parameter` and `set_parameter` to use any number of indices. Previously anything past the second one was ignored, so setting one element of a matrix could overwrite the whole row.
+* Corrected the Earth rotation in `quat_eci_2_ecf`, where the equation of the equinoxes was 15 times too small. This changes the results by up to about 16 arcseconds (500 meters at the Earth's surface).
+* Fixed `rv_2_oe` for equatorial orbits with an argument of periapsis between 180 and 360 degrees, where it returned the angle on the other side of the orbit.
+* Fixed `rv_2_oe` for circular orbits, where the true anomaly, argument of latitude and true longitude ignored the position. The true anomaly is now measured from the ascending node, or from the X axis if the orbit is also equatorial.
+* Fixed `advance_elements` to also update the argument of latitude and the true longitude.
+* Fixed `two_line_elements` to use years from 1957 to 1999, which were being read as 2057 to 2099.
+* Fixed `Kf`, `KfInnov` and `KfRecord` to chop dates when only given one time bound, to use `return_ends=True` with dates or without both time bounds, and to combine data with only one axis or state.
+* Changed `chop` for `Kf`, `KfInnov` and `KfRecord` with `include_last=False` and `return_ends=True` to put the point at the final time in the last output, instead of dropping it.
+* Fixed `Kf.load` so that the result can be chopped, combined and saved again.
 * Fixed `make_categories_plot` with `single_lines=True` to put each channel on its own row, to use the correct window titles, and to apply the time label, display limits, `plot_zero` and `ylims` to every category.
 
 ## August 2025 (by David C. Stauffer)
