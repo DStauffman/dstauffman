@@ -2,6 +2,7 @@
 
 ## December 2026 (by David C. Stauffer)
 
+* Released v3.12, which incorporates AI support to start expanding the documentation and test cases, and fixes the bugs that they found.
 * Corrected the Greenwich sidereal time constant `JULIAN["tg0_2000"]`, which was off by 0.49 degrees. This changes the results of `long_2_sidereal`, `sidereal_2_long`, `geo_loc_2_ijk` and all the conversions between the IJK (or RA/Dec) and SEZ (or Az/El) frames.
 * Corrected the velocities from `rv_ijk_2_sez`, `rv_sez_2_ijk` and `rv_sez_2_aer`, and the position from `rv_ijk_2_sez`.
 * Allowed `ijk_2_sez`, `sez_2_ijk` and `eclipse_fraction` to mix single and multiple inputs.
