@@ -235,7 +235,40 @@ class KfInnov(Frozen):
         self.snr: _N | None = None
 
     def combine(self, kfinnov2: KfInnov, /, *, inplace: bool = False) -> KfInnov:
-        r"""Combines two KfInnov structures together."""
+        r"""
+        Combines two KfInnov structures together.
+
+        Parameters
+        ----------
+        kfinnov2 : class KfInnov
+            Data to add to the end of this instance
+        inplace : bool, optional, default is False
+            Whether to modify this instance instead of a copy
+
+        Returns
+        -------
+        class KfInnov
+            Combined data
+
+        Notes
+        -----
+        #.  If either instance has no time, then the other is returned.
+
+        Examples
+        --------
+        >>> from dstauffman.aerospace import KfInnov
+        >>> import numpy as np
+        >>> innov1 = KfInnov(name="GPS", num_innovs=3, num_axes=2)
+        >>> innov1.time[:] = [0.0, 1.0, 2.0]
+        >>> innov2 = KfInnov(name="GPS", num_innovs=2, num_axes=2)
+        >>> innov2.time[:] = [3.0, 4.0]
+        >>> innov = innov1.combine(innov2)
+        >>> print(innov.time)
+        [0. 1. 2. 3. 4.]
+        >>> print(innov.innov.shape)
+        (2, 5)
+
+        """
         # allow an empty structure to be passed through
         if self.time is None:
             if inplace:
@@ -283,7 +316,46 @@ class KfInnov(Frozen):
         inplace: bool = False,
         return_ends: bool = False,
     ) -> KfInnov | tuple[KfInnov, KfInnov, KfInnov]:
-        r"""Chops the KfInnov data structure to the given time bounds."""
+        r"""
+        Chops the KfInnov data structure to the given time bounds.
+
+        Parameters
+        ----------
+        ti : float or numpy.datetime64, optional
+            Initial time to keep, inclusive, default is to start from the beginning
+        tf : float or numpy.datetime64, optional
+            Final time to keep, default is to go to the end
+        include_last : bool, optional, default is True
+            Whether to include the point at the final time, otherwise it is part of the data after the final time
+        inplace : bool, optional, default is False
+            Whether to modify this instance instead of a copy
+        return_ends : bool, optional, default is False
+            Whether to also return the data from before and after the time bounds
+
+        Returns
+        -------
+        left : class KfInnov
+            Data from before the initial time, only returned if return_ends is True
+        out : class KfInnov
+            Data within the time bounds
+        right : class KfInnov
+            Data from after the final time, only returned if return_ends is True
+
+        Examples
+        --------
+        >>> from dstauffman.aerospace import KfInnov
+        >>> import numpy as np
+        >>> innov = KfInnov(name="GPS", num_innovs=6, num_axes=2)
+        >>> innov.time[:] = np.arange(6.0)
+        >>> out = innov.chop(ti=1.0, tf=3.0)
+        >>> print(out.time)
+        [1. 2. 3.]
+
+        >>> (left, out, right) = innov.chop(ti=1.0, tf=3.0, return_ends=True)
+        >>> print(left.time, right.time)
+        [0.] [4. 5.]
+
+        """
         exclude = frozenset({"name", "chan", "units"})
         out = _chop_wrapper(
             self, exclude=exclude, ti=ti, tf=tf, include_last=include_last, inplace=inplace, return_ends=return_ends
@@ -396,7 +468,29 @@ class Kf(Frozen):
             self._subclasses = frozenset(innov_class.keys())
 
     def save(self, filename: Path | None = None) -> None:
-        r"""Save the object to disk as an HDF5 file."""
+        r"""
+        Save the object to disk as an HDF5 file.
+
+        Parameters
+        ----------
+        filename : class pathlib.Path, optional
+            Name of the file to save, if not given, then nothing is saved
+
+        Examples
+        --------
+        >>> from dstauffman.aerospace import Kf
+        >>> from pathlib import Path
+        >>> from tempfile import TemporaryDirectory
+        >>> kf = Kf(name="KF", num_points=3, num_states=6)
+        >>> kf.time[:] = [0.0, 1.0, 2.0]
+        >>> with TemporaryDirectory() as folder:
+        ...     filename = Path(folder) / "kf.hdf5"
+        ...     kf.save(filename)
+        ...     kf2 = Kf.load(filename)
+        >>> print(kf2.time)
+        [0. 1. 2.]
+
+        """
         # exit if no filename is given
         if filename is None:
             return
@@ -434,7 +528,41 @@ class Kf(Frozen):
 
     @classmethod
     def load(cls, filename: Path | None = None, subclasses: _Sets = frozenset({"innov"})) -> Kf:
-        r"""Load the object from disk."""
+        r"""
+        Load the object from disk.
+
+        Parameters
+        ----------
+        filename : class pathlib.Path
+            Name of the file to load
+        subclasses : set of str, optional
+            Names of the fields that are data structures with their own fields, default is just "innov"
+
+        Returns
+        -------
+        class Kf
+            Data from the file
+
+        Raises
+        ------
+        ValueError
+            If no filename is given
+
+        Examples
+        --------
+        >>> from dstauffman.aerospace import Kf
+        >>> from pathlib import Path
+        >>> from tempfile import TemporaryDirectory
+        >>> kf = Kf(name="KF", num_points=3, num_states=6)
+        >>> kf.time[:] = [0.0, 1.0, 2.0]
+        >>> with TemporaryDirectory() as folder:
+        ...     filename = Path(folder) / "kf.hdf5"
+        ...     kf.save(filename)
+        ...     kf2 = Kf.load(filename)
+        >>> print(kf2.time)
+        [0. 1. 2.]
+
+        """
         if filename is None:
             raise ValueError("No file specified to load.")
         # Load data
@@ -469,7 +597,40 @@ class Kf(Frozen):
         return out
 
     def combine(self, kf2: Kf, /, *, inplace: bool = False) -> Kf:
-        r"""Combines two Kf structures together."""
+        r"""
+        Combines two Kf structures together.
+
+        Parameters
+        ----------
+        kf2 : class Kf
+            Data to add to the end of this instance
+        inplace : bool, optional, default is False
+            Whether to modify this instance instead of a copy
+
+        Returns
+        -------
+        class Kf
+            Combined data
+
+        Notes
+        -----
+        #.  If either instance has no time, then the other is returned.
+
+        Examples
+        --------
+        >>> from dstauffman.aerospace import Kf
+        >>> import numpy as np
+        >>> kf1 = Kf(name="KF", num_points=3, num_states=6)
+        >>> kf1.time[:] = [0.0, 1.0, 2.0]
+        >>> kf2 = Kf(name="KF", num_points=2, num_states=6)
+        >>> kf2.time[:] = [3.0, 4.0]
+        >>> kf = kf1.combine(kf2)
+        >>> print(kf.time)
+        [0. 1. 2. 3. 4.]
+        >>> print(kf.state.shape)
+        (6, 5)
+
+        """
         # allow an empty structure to be passed through
         if self.time is None:
             if inplace:
@@ -515,7 +676,45 @@ class Kf(Frozen):
         inplace: bool = False,
         return_ends: bool = False,
     ) -> Kf | tuple[Kf, Kf, Kf]:
-        r"""Chops the Kf structure to the given time bounds."""
+        r"""
+        Chops the Kf structure to the given time bounds.
+
+        Parameters
+        ----------
+        ti : float or numpy.datetime64, optional
+            Initial time to keep, inclusive, default is to start from the beginning
+        tf : float or numpy.datetime64, optional
+            Final time to keep, default is to go to the end
+        include_last : bool, optional, default is True
+            Whether to include the point at the final time, otherwise it is part of the data after the final time
+        inplace : bool, optional, default is False
+            Whether to modify this instance instead of a copy
+        return_ends : bool, optional, default is False
+            Whether to also return the data from before and after the time bounds
+
+        Returns
+        -------
+        left : class Kf
+            Data from before the initial time, only returned if return_ends is True
+        out : class Kf
+            Data within the time bounds
+        right : class Kf
+            Data from after the final time, only returned if return_ends is True
+
+        Examples
+        --------
+        >>> from dstauffman.aerospace import Kf
+        >>> import numpy as np
+        >>> kf = Kf(name="KF", num_points=6, num_states=6, num_innovs=6, num_axes=2)
+        >>> kf.time[:] = np.arange(6.0)
+        >>> kf.innov.time[:] = np.arange(6.0) + 0.5
+        >>> out = kf.chop(ti=1.0, tf=3.0)
+        >>> print(out.time)
+        [1. 2. 3.]
+        >>> print(out.innov.time)
+        [1.5 2.5]
+
+        """
         exclude = frozenset({"name", "chan", "active", "istate"} | self._subclasses)
         out = _chop_wrapper(
             self,
@@ -589,7 +788,25 @@ class KfRecord(Frozen):
         # fmt: on
 
     def keep_subset(self, ix_keep: _I | _B) -> None:
-        r"""Keeps only the specified indices (likely only accepted measurements), modifying the instance in place."""
+        r"""
+        Keeps only the specified indices (likely only accepted measurements), modifying the instance in place.
+
+        Parameters
+        ----------
+        ix_keep : (M, ) ndarray of int, or (n_time, ) ndarray of bool
+            Indices, or mask, of the points to keep
+
+        Examples
+        --------
+        >>> from dstauffman.aerospace import KfRecord
+        >>> import numpy as np
+        >>> record = KfRecord(num_points=6, num_states=6, num_active=6, num_axes=2)
+        >>> record.time[:] = np.arange(6.0)
+        >>> record.keep_subset(np.array([0, 2, 5]))
+        >>> print(record.time)
+        [0. 2. 5.]
+
+        """
         # fmt: off
         self.time = self.time[ix_keep].copy() if self.time is not None else None
         self.P    = self.P[:, :, ix_keep].copy() if self.P is not None else None
@@ -606,8 +823,22 @@ class KfRecord(Frozen):
 
         Parameters
         ----------
-        filename : class pathlib.Path
-            Name of the file to save
+        filename : class pathlib.Path, optional
+            Name of the file to save, if not given, then nothing is saved
+
+        Examples
+        --------
+        >>> from dstauffman.aerospace import KfRecord
+        >>> from pathlib import Path
+        >>> from tempfile import TemporaryDirectory
+        >>> record = KfRecord(num_points=3, num_states=6, num_active=6, num_axes=2)
+        >>> record.time[:] = [0.0, 1.0, 2.0]
+        >>> with TemporaryDirectory() as folder:
+        ...     filename = Path(folder) / "record.hdf5"
+        ...     record.save(filename)
+        ...     record2 = KfRecord.load(filename)
+        >>> print(record2.time)
+        [0. 1. 2.]
 
         """
         orig_time = self.time
@@ -628,6 +859,30 @@ class KfRecord(Frozen):
         filename : class pathlib.Path
             Name of the file to load
 
+        Returns
+        -------
+        class KfRecord
+            Data from the file
+
+        Raises
+        ------
+        ValueError
+            If no filename is given
+
+        Examples
+        --------
+        >>> from dstauffman.aerospace import KfRecord
+        >>> from pathlib import Path
+        >>> from tempfile import TemporaryDirectory
+        >>> record = KfRecord(num_points=3, num_states=6, num_active=6, num_axes=2)
+        >>> record.time[:] = [0.0, 1.0, 2.0]
+        >>> with TemporaryDirectory() as folder:
+        ...     filename = Path(folder) / "record.hdf5"
+        ...     record.save(filename)
+        ...     record2 = KfRecord.load(filename)
+        >>> print(record2.time)
+        [0. 1. 2.]
+
         """
         out: KfRecord = load_method(cls, filename=filename)
         if out.time is not None and out.time.dtype == np.int64:
@@ -635,7 +890,39 @@ class KfRecord(Frozen):
         return out
 
     def combine(self, kfrecord2: KfRecord, /, *, inplace: bool = False) -> KfRecord:
-        r"""Combines two KfRecord structures together."""
+        r"""
+        Combines two KfRecord structures together.
+
+        Parameters
+        ----------
+        kfrecord2 : class KfRecord
+            Data to add to the end of this instance
+        inplace : bool, optional, default is False
+            Whether to modify this instance instead of a copy
+
+        Returns
+        -------
+        class KfRecord
+            Combined data
+
+        Notes
+        -----
+        #.  If either instance has no time, then the other is returned.
+
+        Examples
+        --------
+        >>> from dstauffman.aerospace import KfRecord
+        >>> record1 = KfRecord(num_points=3, num_states=6, num_active=6, num_axes=2)
+        >>> record1.time[:] = [0.0, 1.0, 2.0]
+        >>> record2 = KfRecord(num_points=2, num_states=6, num_active=6, num_axes=2)
+        >>> record2.time[:] = [3.0, 4.0]
+        >>> record = record1.combine(record2)
+        >>> print(record.time)
+        [0. 1. 2. 3. 4.]
+        >>> print(record.P.shape)
+        (6, 6, 5)
+
+        """
         # allow an empty structure to be passed through
         if self.time is None:
             if inplace:
@@ -677,7 +964,44 @@ class KfRecord(Frozen):
         inplace: bool = False,
         return_ends: bool = False,
     ) -> KfRecord | tuple[KfRecord, KfRecord, KfRecord]:
-        r"""Chops the KfRecord structure to the given time bounds."""
+        r"""
+        Chops the KfRecord structure to the given time bounds.
+
+        Parameters
+        ----------
+        ti : float or numpy.datetime64, optional
+            Initial time to keep, inclusive, default is to start from the beginning
+        tf : float or numpy.datetime64, optional
+            Final time to keep, default is to go to the end
+        include_last : bool, optional, default is True
+            Whether to include the point at the final time, otherwise it is part of the data after the final time
+        inplace : bool, optional, default is False
+            Whether to modify this instance instead of a copy
+        return_ends : bool, optional, default is False
+            Whether to also return the data from before and after the time bounds
+
+        Returns
+        -------
+        left : class KfRecord
+            Data from before the initial time, only returned if return_ends is True
+        out : class KfRecord
+            Data within the time bounds
+        right : class KfRecord
+            Data from after the final time, only returned if return_ends is True
+
+        Examples
+        --------
+        >>> from dstauffman.aerospace import KfRecord
+        >>> import numpy as np
+        >>> record = KfRecord(num_points=6, num_states=6, num_active=6, num_axes=2)
+        >>> record.time[:] = np.arange(6.0)
+        >>> out = record.chop(ti=1.0, tf=3.0)
+        >>> print(out.time)
+        [1. 2. 3.]
+        >>> print(out.P.shape)
+        (6, 6, 3)
+
+        """
         exclude: frozenset[str] = frozenset({})
         out = _chop_wrapper(
             self, exclude=exclude, ti=ti, tf=tf, include_last=include_last, inplace=inplace, return_ends=return_ends

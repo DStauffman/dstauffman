@@ -105,6 +105,11 @@ def anomaly_eccentric_2_mean(E: _FN, e: _FN) -> np.floating | _N:
     M : float or (N, ) ndarray
         Mean anomaly [rad] (M will always be between 0 & 2*pi)
 
+    Raises
+    ------
+    ValueError
+        If any eccentricity is greater than or equal to one
+
     Notes
     -----
     #.  Written by David C. Stauffer for AA279 on 12 May 2007.
@@ -157,6 +162,11 @@ def anomaly_eccentric_2_true(E: _FN, e: _FN) -> np.floating | _N:
     -------
     nu : float or (N, ) ndarray
         True anomaly [rad] (nu will always be between 0 & 2*pi)
+
+    Raises
+    ------
+    ValueError
+        If any eccentricity is greater than or equal to one
 
     Notes
     -----
@@ -220,6 +230,11 @@ def anomaly_hyperbolic_2_mean(F: _FN, e: _FN) -> np.floating | _N:
     M : float or (N, ) ndarray
         Mean anomaly [rad] (not periodic, so it can be any positive or negative value)
 
+    Raises
+    ------
+    ValueError
+        If any eccentricity is less than one
+
     Notes
     -----
     #.  Written by David C. Stauffer for AA279 on 12 May 2007.
@@ -268,6 +283,11 @@ def anomaly_hyperbolic_2_true(F: _FN, e: _FN) -> np.floating | _N:
     -------
     nu : float or (N, ) ndarray
         True anomaly [rad] (nu will always be between 0 & 2*pi)
+
+    Raises
+    ------
+    ValueError
+        If any eccentricity is less than one
 
     Notes
     -----
@@ -327,6 +347,13 @@ def anomaly_mean_2_eccentric(M: _FN, e: _FN) -> np.floating | _N:
     E : float or (N, ) ndarray
         Eccentric anomaly [rad] (E will always be between 0 & 2*pi)
 
+    Raises
+    ------
+    ValueError
+        If any eccentricity is greater than or equal to one
+    RuntimeError
+        If scipy is not installed
+
     Notes
     -----
     #.  Written by David C. Stauffer for AA279 on 12 May 2007
@@ -335,11 +362,11 @@ def anomaly_mean_2_eccentric(M: _FN, e: _FN) -> np.floating | _N:
     Examples
     --------
     >>> from dstauffman.aerospace import anomaly_mean_2_eccentric
-    >>> M = 0.
+    >>> M = 1.5
     >>> e = 0.5
     >>> E = anomaly_mean_2_eccentric(M, e)
-    >>> print(E)
-    0.0
+    >>> print(f"{E:.8f}")
+    1.96218929
 
     """
 
@@ -394,6 +421,11 @@ def anomaly_mean_2_hyperbolic(M: _FN, e: _FN) -> np.floating | _N:
     -------
     F : float or (N, ) ndarray
         Hyperbolic anomaly [rad]
+
+    Raises
+    ------
+    ValueError
+        If any eccentricity is less than one
 
     Notes
     -----
@@ -483,7 +515,36 @@ def anomaly_true_2_eccentric(nu: _N, e: _F) -> _N: ...
 @overload
 def anomaly_true_2_eccentric(nu: _N, e: _N) -> _N: ...
 def anomaly_true_2_eccentric(nu: _FN, e: _FN) -> np.floating | _N:
-    r"""Finds the eccentric anomaly from the true anomaly."""
+    r"""
+    Finds the eccentric anomaly from the true anomaly.
+
+    Parameters
+    ----------
+    nu : float or (N, ) ndarray
+        True anomaly [rad]
+    e : float or (N, ) ndarray
+        Eccentricity
+
+    Returns
+    -------
+    E : float or (N, ) ndarray
+        Eccentric anomaly [rad], from 0 to 2*pi
+
+    Raises
+    ------
+    ValueError
+        If any eccentricity is greater than or equal to one
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import anomaly_true_2_eccentric
+    >>> nu = 1.5
+    >>> e = 0.5
+    >>> E = anomaly_true_2_eccentric(nu, e)
+    >>> print(f"{E:.8f}")
+    0.98694591
+
+    """
     # check if orbit is circular or elliptical
     if np.any(e >= 1.0):
         raise ValueError("The eccentric anomaly is not defined when e >= 1")
@@ -515,7 +576,36 @@ def anomaly_true_2_hyperbolic(nu: _N, e: _F) -> _N: ...
 @overload
 def anomaly_true_2_hyperbolic(nu: _N, e: _N) -> _N: ...
 def anomaly_true_2_hyperbolic(nu: _FN, e: _FN) -> np.floating | _N:
-    r"""Finds the hyperbolic anomaly from the true anomaly."""
+    r"""
+    Finds the hyperbolic anomaly from the true anomaly.
+
+    Parameters
+    ----------
+    nu : float or (N, ) ndarray
+        True anomaly [rad]
+    e : float or (N, ) ndarray
+        Eccentricity
+
+    Returns
+    -------
+    F : float or (N, ) ndarray
+        Hyperbolic anomaly [rad], which is negative when the true anomaly is between pi and 2*pi
+
+    Raises
+    ------
+    ValueError
+        If any eccentricity is less than one
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import anomaly_true_2_hyperbolic
+    >>> nu = 1.5
+    >>> e = 1.5
+    >>> F = anomaly_true_2_hyperbolic(nu, e)
+    >>> print(f"{F:.8f}")
+    0.88719655
+
+    """
     # check if orbit is hyperbolic
     if np.any(e < 1.0):
         raise ValueError("The hyperbolic anomaly is not defined when e < 1")
@@ -543,7 +633,36 @@ def anomaly_true_2_mean(nu: _N, e: _F) -> _N: ...
 @overload
 def anomaly_true_2_mean(nu: _N, e: _N) -> _N: ...
 def anomaly_true_2_mean(nu: _FN, e: _FN) -> np.floating | _N:
-    r"""Finds the mean anomaly from the true anomaly."""
+    r"""
+    Finds the mean anomaly from the true anomaly.
+
+    Parameters
+    ----------
+    nu : float or (N, ) ndarray
+        True anomaly [rad]
+    e : float or (N, ) ndarray
+        Eccentricity
+
+    Returns
+    -------
+    M : float or (N, ) ndarray
+        Mean anomaly [rad]
+
+    Raises
+    ------
+    ValueError
+        If any eccentricity is greater than or equal to one
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import anomaly_true_2_mean
+    >>> nu = 1.5
+    >>> e = 0.5
+    >>> M = anomaly_true_2_mean(nu, e)
+    >>> print(f"{M:.8f}")
+    0.56977275
+
+    """
     E = anomaly_true_2_eccentric(nu, e)
     M = anomaly_eccentric_2_mean(E, e)
     return M
@@ -573,6 +692,11 @@ def mean_motion_2_semimajor(n: _FN, mu: _FN) -> np.floating | _N:
     -------
     a  : float or (N, ) ndarray
         Semi-major axis
+
+    Raises
+    ------
+    ValueError
+        If any mean motion is not positive
 
     Notes
     -----
@@ -622,6 +746,11 @@ def period_2_semimajor(p: _FN, mu: _FN) -> np.floating | _N:
     a : float or (N, ) ndarray
         Semi-major axis
 
+    Raises
+    ------
+    ValueError
+        If any period is not positive
+
     Notes
     -----
     #.  Written by David C. Stauffer for AA279 on 12 May 2007.
@@ -669,6 +798,11 @@ def semimajor_2_mean_motion(a: _FN, mu: _FN) -> np.floating | _N:
     -------
     nu : float or (N, ) ndarray
         Mean motion of orbit [rad/s]
+
+    Raises
+    ------
+    ValueError
+        If any semi-major axis is not positive
 
     Notes
     -----
@@ -718,6 +852,11 @@ def semimajor_2_period(a: _FN, mu: _FN) -> np.floating | _N:
     -------
     p : float or (N, ) ndarray
         period of orbit
+
+    Raises
+    ------
+    ValueError
+        If any semi-major axis is not positive
 
     Notes
     -----
@@ -814,6 +953,20 @@ def raan_2_mltan(raan: _FN, time_jd: _FN, return_descending: bool = False) -> np
     r"""
     Converts RAAN to Mean Local Time of the Ascending Node.
 
+    Parameters
+    ----------
+    raan : float or (N, ) ndarray
+        Right ascension of the ascending node [rad]
+    time_jd : float or (N, ) ndarray
+        Julian date
+    return_descending : bool, optional, default is False
+        Whether to return the mean local time of the descending node instead
+
+    Returns
+    -------
+    mltan : float or (N, ) ndarray
+        Mean local time of the ascending (or descending) node, as an angle [rad]
+
     Examples
     --------
     >>> from dstauffman.aerospace import numpy_to_jd, raan_2_mltan, r_2_hms
@@ -845,14 +998,25 @@ def jd_2_sidereal(time_jd: _FN) -> np.floating | _N:
     r"""
     Converts a julian day to the Greenwich mean sidereal time, as an angle in radians from 0 to 2*pi.
 
+    Parameters
+    ----------
+    time_jd : float or (N, ) ndarray
+        Julian date
+
+    Returns
+    -------
+    lst : float or (N, ) ndarray
+        Greenwich mean sidereal time [rad]
+
     Examples
     --------
     >>> from dstauffman.aerospace import jd_2_sidereal, numpy_to_jd
-    >>> from dstauffman import convert_datetime_to_np
-    >>> import datetime as dt
-    >>> date = dt.datetime(1992, 8, 20, 12, 14, 0)
-    >>> time_jd = numpy_to_jd(convert_datetime_to_np(date))
+    >>> import numpy as np
+    >>> date = np.datetime64("1992-08-20T12:14:00")
+    >>> time_jd = numpy_to_jd(date)
     >>> lst = jd_2_sidereal(time_jd)
+    >>> print(f"{lst:.8f}")
+    2.66300238
 
     """
     # days since J2000 and time in julian centuries
@@ -875,14 +1039,26 @@ def quat_eci_2_ecf_approx(time_jd: _FN) -> _Q:
     r"""
     Calculate the ECI to ECF transformation assuming the Z axis is perfectly aligned.
 
+    Parameters
+    ----------
+    time_jd : float or (N, ) ndarray
+        Julian date
+
+    Returns
+    -------
+    (4, ) or (4, N) ndarray
+        Quaternion that rotates from the ECI frame to the ECF frame
+
     Examples
     --------
     >>> from dstauffman.aerospace import quat_eci_2_ecf_approx, numpy_to_jd
-    >>> from dstauffman import convert_datetime_to_np
-    >>> import datetime as dt
-    >>> date = dt.datetime(1992, 8, 20, 12, 14, 0)
-    >>> time_jd = numpy_to_jd(convert_datetime_to_np(date))
+    >>> import numpy as np
+    >>> date = np.datetime64("1992-08-20T12:14:00")
+    >>> time_jd = numpy_to_jd(date)
     >>> quat = quat_eci_2_ecf_approx(time_jd)
+    >>> with np.printoptions(precision=8):
+    ...     print(quat)
+    [0.         0.         0.97150528 0.2370179 ]
 
     """
     # calculate the Greenwich mean sidereal time for the given epoch
@@ -895,6 +1071,18 @@ def quat_eci_2_ecf_approx(time_jd: _FN) -> _Q:
 def quat_eci_2_ecf(time_jd: _FN, ignore_nutation: bool = False) -> _Q:
     r"""
     Calculate the ECI to ECF transformation.
+
+    Parameters
+    ----------
+    time_jd : float or (N, ) ndarray
+        Julian date
+    ignore_nutation : bool, optional, default is False
+        Whether to leave out the nutation, which is small and only modeled to about one arcsecond
+
+    Returns
+    -------
+    (4, ) or (4, N) ndarray
+        Quaternion that rotates from the ECI frame to the ECF frame
 
     Examples
     --------

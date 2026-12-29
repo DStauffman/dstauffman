@@ -58,7 +58,26 @@ def d_2_r(deg: np.floating) -> np.floating: ...
 @overload
 def d_2_r(deg: _N) -> _N: ...
 def d_2_r(deg: _FN) -> _FN:
-    r"""Converts degrees to radians."""
+    r"""
+    Converts degrees to radians.
+
+    Parameters
+    ----------
+    deg : float or (N, ) ndarray
+        Angle [deg]
+
+    Returns
+    -------
+    float or (N, ) ndarray
+        Angle [rad]
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import d_2_r
+    >>> print(f"{d_2_r(180.0):.8f}")
+    3.14159265
+
+    """
     return DEG2RAD * deg
 
 
@@ -70,25 +89,113 @@ def r_2_d(rad: np.floating) -> np.floating: ...
 @overload
 def r_2_d(rad: _N) -> _N: ...
 def r_2_d(rad: _FN) -> _FN:
-    r"""Converts radians to degrees."""
+    r"""
+    Converts radians to degrees.
+
+    Parameters
+    ----------
+    rad : float or (N, ) ndarray
+        Angle [rad]
+
+    Returns
+    -------
+    float or (N, ) ndarray
+        Angle [deg]
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import PI, r_2_d
+    >>> print(f"{r_2_d(PI / 2):.8f}")
+    90.00000000
+
+    """
     return RAD2DEG * rad
 
 
 # %% Functions - norm
 def norm(x: _N) -> _N:
-    r"""Alias to the magnitude function, calculating the vector magnitude."""
+    r"""
+    Alias to the magnitude function, calculating the vector magnitude.
+
+    Parameters
+    ----------
+    x : (M, ) or (M, N) ndarray
+        Vector, or N vectors that each have M components
+
+    Returns
+    -------
+    float or (N, ) ndarray
+        Magnitude of each vector
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import norm
+    >>> import numpy as np
+    >>> x = np.array([[3.0, 1.0], [4.0, 0.0], [0.0, 0.0]])
+    >>> print(norm(x))
+    [5. 1.]
+
+    """
     return np.asanyarray(magnitude(x))
 
 
 # %% Functions - dot
 def dot(x: _N, y: _N) -> _N:
-    r"""Dot product between two vectors."""
+    r"""
+    Dot product between two vectors.
+
+    Parameters
+    ----------
+    x : (M, ) or (M, N) ndarray
+        First vector, or N vectors that each have M components
+    y : (M, ) or (M, N) ndarray
+        Second vector, or vectors
+
+    Returns
+    -------
+    float or (N, ) ndarray
+        Dot product of each pair of vectors
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import dot
+    >>> import numpy as np
+    >>> x = np.array([[1.0, 1.0], [2.0, 0.0], [3.0, 0.0]])
+    >>> y = np.array([[4.0, 0.0], [5.0, 1.0], [6.0, 0.0]])
+    >>> print(dot(x, y))
+    [32.  0.]
+
+    """
     return np.sum(x * y, axis=0)
 
 
 # %% Functions - cross
 def cross(x: _N, y: _N) -> _N:
-    r"""Cross product between two vectors."""
+    r"""
+    Cross product between two vectors.
+
+    Parameters
+    ----------
+    x : (3, ) or (3, N) ndarray
+        First vector, or vectors
+    y : (3, ) or (3, N) ndarray
+        Second vector, or vectors
+
+    Returns
+    -------
+    (3, ) or (3, N) ndarray
+        Cross product of each pair of vectors
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import cross
+    >>> import numpy as np
+    >>> x = np.array([1.0, 0.0, 0.0])
+    >>> y = np.array([0.0, 1.0, 0.0])
+    >>> print(cross(x, y))
+    [0. 0. 1.]
+
+    """
     return np.cross(x.T, y.T).T
 
 
@@ -144,6 +251,16 @@ def jd_to_numpy(time_jd: _FN) -> np.datetime64 | _D:
     r"""
     Converts a julian date to a numpy datetime64.
 
+    Parameters
+    ----------
+    time_jd : float or (N, ) ndarray
+        Julian date
+
+    Returns
+    -------
+    numpy.datetime64 or (N, ) ndarray of datetime64
+        Date
+
     Examples
     --------
     >>> from dstauffman.aerospace import jd_to_numpy
@@ -166,6 +283,16 @@ def numpy_to_jd(date: _D) -> _N: ...
 def numpy_to_jd(date: np.datetime64 | _D) -> np.floating | _N:
     r"""
     Converts a numpy datetime64 into a julian date.
+
+    Parameters
+    ----------
+    date : numpy.datetime64 or (N, ) ndarray of datetime64
+        Date
+
+    Returns
+    -------
+    float or (N, ) ndarray
+        Julian date
 
     Examples
     --------
@@ -192,6 +319,18 @@ def jd_2_century(time_jd: _N) -> tuple[_N, _N]: ...
 def jd_2_century(time_jd: _FN) -> tuple[_FN, _FN]:
     r"""
     Converts a julian day to the fractional julian centuries since J2000.
+
+    Parameters
+    ----------
+    time_jd : float or (N, ) ndarray
+        Julian date
+
+    Returns
+    -------
+    Du : float or (N, ) ndarray
+        Days since J2000
+    T : float or (N, ) ndarray
+        Julian centuries since J2000
 
     Examples
     --------
@@ -224,6 +363,16 @@ def mjd_to_numpy(time_mjd: _FN) -> np.datetime64 | _D:
     r"""
     Converts a modified julian date to a numpy datetime64.
 
+    Parameters
+    ----------
+    time_mjd : float or (N, ) ndarray
+        Modified julian date
+
+    Returns
+    -------
+    numpy.datetime64 or (N, ) ndarray of datetime64
+        Date
+
     Examples
     --------
     >>> from dstauffman.aerospace import mjd_to_numpy
@@ -246,6 +395,16 @@ def numpy_to_mjd(date: _D) -> _N: ...
 def numpy_to_mjd(date: np.datetime64 | _D) -> np.floating | _N:
     r"""
     Converts a numpy datetime64 into a modified julian date.
+
+    Parameters
+    ----------
+    date : numpy.datetime64 or (N, ) ndarray of datetime64
+        Date
+
+    Returns
+    -------
+    float or (N, ) ndarray
+        Modified julian date
 
     Examples
     --------
@@ -270,7 +429,37 @@ def d_2_dms(x: np.floating, /) -> _N: ...
 @overload
 def d_2_dms(x: _N, /) -> _N: ...
 def d_2_dms(x: _FN, /) -> _N:
-    r"""Converts an angle from degrees to degrees, minutes and seconds."""
+    r"""
+    Converts an angle from degrees to degrees, minutes and seconds.
+
+    Parameters
+    ----------
+    x : float or (N, ) ndarray
+        Angle [deg]
+
+    Returns
+    -------
+    (3, ) or (3, N) ndarray
+        Whole degrees, whole minutes and seconds
+
+    Raises
+    ------
+    ValueError
+        If the input has more than one dimension
+
+    Notes
+    -----
+    #.  Only the degrees are signed, with a value of -0.0 for angles between -1 and 0.
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import d_2_dms
+    >>> import numpy as np
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(d_2_dms(38.4931))
+    [38.   29.   35.16]
+
+    """
     if np.ndim(x) > 1:
         raise ValueError("dms_2_d expects a vector as input.")
     # calculate size of array
@@ -288,7 +477,33 @@ def d_2_dms(x: _FN, /) -> _N:
 
 # %% Functions - dms_2_d
 def dms_2_d(x: _N, /) -> np.floating | _N:
-    r"""Converts an angle from degrees, minutes and seconds to degrees."""
+    r"""
+    Converts an angle from degrees, minutes and seconds to degrees.
+
+    Parameters
+    ----------
+    x : (3, ) or (3, N) ndarray
+        Degrees, minutes and seconds, where only the degrees are signed
+
+    Returns
+    -------
+    float or (N, ) ndarray
+        Angle [deg]
+
+    Raises
+    ------
+    ValueError
+        If the first dimension doesn't have a length of 3
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import dms_2_d
+    >>> import numpy as np
+    >>> x = np.array([-38.0, 30.0, 36.0])
+    >>> print(f"{dms_2_d(x):.4f}")
+    -38.5100
+
+    """
     x = np.asanyarray(x)
     if x.shape[0] != 3:
         raise ValueError("d_2_dms expects a 3xN array as input.")
@@ -301,7 +516,33 @@ def dms_2_d(x: _N, /) -> np.floating | _N:
 
 # %% Functions - hms_2_r
 def hms_2_r(x: _N, /) -> np.floating | _N:
-    r"""Converts a time from hours, minutes and seconds to radians."""
+    r"""
+    Converts a time from hours, minutes and seconds to radians.
+
+    Parameters
+    ----------
+    x : (3, ) or (3, N) ndarray
+        Hours, minutes and seconds, where only the hours are signed
+
+    Returns
+    -------
+    float or (N, ) ndarray
+        Angle [rad]
+
+    Raises
+    ------
+    ValueError
+        If the first dimension doesn't have a length of 3
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import hms_2_r
+    >>> import numpy as np
+    >>> x = np.array([6.0, 0.0, 0.0])
+    >>> print(f"{hms_2_r(x):.8f}")
+    1.57079633
+
+    """
     x = np.asanyarray(x)
     if x.shape[0] != 3:
         raise ValueError("hms_2_r expects a 3xN array as input.")
@@ -321,7 +562,37 @@ def r_2_hms(x: np.floating, /) -> _N: ...
 @overload
 def r_2_hms(x: _N, /) -> _N: ...
 def r_2_hms(x: _FN, /) -> _N:
-    r"""Converts an angle from radians to hours, minutes and seconds."""
+    r"""
+    Converts an angle from radians to hours, minutes and seconds.
+
+    Parameters
+    ----------
+    x : float or (N, ) ndarray
+        Angle [rad]
+
+    Returns
+    -------
+    (3, ) or (3, N) ndarray
+        Whole hours, whole minutes and seconds
+
+    Raises
+    ------
+    ValueError
+        If the input has more than one dimension
+
+    Notes
+    -----
+    #.  Only the hours are signed, with a value of -0.0 for angles that are negative, but less than one hour.
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import PI, r_2_hms
+    >>> import numpy as np
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(r_2_hms(PI / 5))
+    [ 2. 24.  0.]
+
+    """
     if np.ndim(x) > 1:
         raise ValueError("r_2_hms expects a vector as input.")
     # calculate size of array
@@ -341,7 +612,41 @@ def r_2_hms(x: _FN, /) -> _N:
 
 # %% Functions - aer_2_rdr
 def aer_2_rdr(aer: _N, geo_loc: _N, time_jd: _N) -> _N:
-    r"""Converts Az/El/range to RA/Dec/range."""
+    r"""
+    Converts Az/El/range to RA/Dec/range.
+
+    Parameters
+    ----------
+    aer : (3, N) ndarray
+        Azimuth [rad] (clockwise from North), elevation [rad] and range [m]
+    geo_loc : (3, 1) or (3, N) ndarray
+        Geographic location of the observer, as latitude [rad], longitude [rad] and altitude [m]
+    time_jd : float or (N, ) ndarray
+        Julian date
+
+    Returns
+    -------
+    rdr : (3, N) ndarray
+        Right ascension [rad], declination [rad] and range [m]
+
+    Raises
+    ------
+    ValueError
+        If the inputs aren't 3xN arrays, or their lengths are not compatible
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import aer_2_rdr
+    >>> import numpy as np
+    >>> aer = np.array([[0.5], [0.8], [1.0e6]])
+    >>> geo_loc = np.array([[0.7], [-1.8], [1500.0]])
+    >>> time_jd = 2454587.0
+    >>> rdr = aer_2_rdr(aer, geo_loc, time_jd)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(rdr.ravel())
+    [      5.2265       0.782  7120507.2564]
+
+    """
     sez = aer_2_sez(aer)
     ijk = sez_2_ijk(sez, geo_loc, time_jd)
     rdr = ijk_2_rdr(ijk)
@@ -350,7 +655,30 @@ def aer_2_rdr(aer: _N, geo_loc: _N, time_jd: _N) -> _N:
 
 # %% Functions - aer_2_sez
 def aer_2_sez(aer: _N) -> _N:
-    r"""Converts Az/El/range to SEZ cartesian."""
+    r"""
+    Converts Az/El/range to SEZ cartesian.
+
+    Parameters
+    ----------
+    aer : (3, N) ndarray
+        Azimuth [rad] (clockwise from North), elevation [rad] and range [m]
+
+    Returns
+    -------
+    sez : (3, N) ndarray
+        Position in the South, East, Zenith frame of the observer [m]
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import aer_2_sez
+    >>> import numpy as np
+    >>> aer = np.array([[0.5], [0.8], [1.0e6]])
+    >>> sez = aer_2_sez(aer)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(sez.ravel())
+    [-611417.6589  334018.9894  717356.0909]
+
+    """
     # pull out az, el and range
     az = aer[0, ...]
     el = aer[1, ...]
@@ -365,10 +693,22 @@ def geo_loc_2_ijk(geo_loc: _N, time_jd: _N) -> _N:
     r"""
     Converts a geographic location to IJK coordinates.
 
+    Parameters
+    ----------
+    geo_loc : (3, ) or (3, N) ndarray
+        Geographic location of the observer, as latitude [rad], longitude [rad] and altitude [m]
+    time_jd : float or (N, ) ndarray
+        Julian date
+
+    Returns
+    -------
+    R : (3, N) ndarray
+        Position in the Earth centered inertial (IJK) frame [m]
+
     Notes
     -----
-    Converts the latitude, longitude and altitude to the IJK frame. This uses the WGS84 ellipsoid.
     #.  Written by David C. Stauffer in April 2007 for AA279.
+    #.  This uses the WGS84 ellipsoid.
 
     Examples
     --------
@@ -398,7 +738,30 @@ def geo_loc_2_ijk(geo_loc: _N, time_jd: _N) -> _N:
 
 # %% Functions - ijk_2_rdr
 def ijk_2_rdr(ijk: _N) -> _N:
-    r"""Converts IJK cartesian to Ra/Dec/range."""
+    r"""
+    Converts IJK cartesian to Ra/Dec/range.
+
+    Parameters
+    ----------
+    ijk : (3, N) ndarray
+        Position in the Earth centered inertial (IJK) frame [m]
+
+    Returns
+    -------
+    rdr : (3, N) ndarray
+        Right ascension [rad] (from 0 to 2*pi), declination [rad] and range [m]
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import ijk_2_rdr
+    >>> import numpy as np
+    >>> ijk = np.array([[2.5e6], [-4.5e6], [5.0e6]])
+    >>> rdr = ijk_2_rdr(ijk)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(rdr.ravel())
+    [      5.2195       0.7708 7176350.0472]
+
+    """
     # pull out i, j, k row vectors
     i = ijk[0, ...]
     j = ijk[1, ...]
@@ -418,7 +781,41 @@ def ijk_2_rdr(ijk: _N) -> _N:
 
 # %% Functions - ijk_2_sez
 def ijk_2_sez(ijk: _N, geo_loc: _N, time_jd: _N) -> _N:
-    r"""Converts IJK coordinates to SEZ coordinates."""
+    r"""
+    Converts IJK coordinates to SEZ coordinates.
+
+    Parameters
+    ----------
+    ijk : (3, N) ndarray
+        Position in the Earth centered inertial (IJK) frame [m]
+    geo_loc : (3, 1) or (3, N) ndarray
+        Geographic location of the observer, as latitude [rad], longitude [rad] and altitude [m]
+    time_jd : float or (N, ) ndarray
+        Julian date
+
+    Returns
+    -------
+    sez : (3, N) ndarray
+        Position in the South, East, Zenith frame of the observer [m]
+
+    Raises
+    ------
+    ValueError
+        If the inputs aren't 3xN arrays, or their lengths are not compatible
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import ijk_2_sez
+    >>> import numpy as np
+    >>> ijk = np.array([[2.5e6], [-4.5e6], [5.0e6]])
+    >>> geo_loc = np.array([[0.7], [-1.8], [1500.0]])
+    >>> time_jd = 2454587.0
+    >>> sez = ijk_2_sez(ijk, geo_loc, time_jd)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(sez.ravel())
+    [-534758.4089  304151.7946  780705.5913]
+
+    """
     # check the sizes, where a single vector or a single location is applied to all of the other
     _check_sizes(ijk, geo_loc, func="ijk_2_sez", name="ijk")
     # subtract the observer's position and then rotate to the SEZ frame
@@ -471,7 +868,41 @@ def long_2_sidereal(lon: _N, time_jd: _N) -> _N:
 
 # %% Functions - rdr_2_aer
 def rdr_2_aer(rdr: _N, geo_loc: _N, time_jd: _N) -> _N:
-    r"""Converts RA/Dec/range to Az/El/range."""
+    r"""
+    Converts RA/Dec/range to Az/El/range.
+
+    Parameters
+    ----------
+    rdr : (3, N) ndarray
+        Right ascension [rad], declination [rad] and range [m]
+    geo_loc : (3, 1) or (3, N) ndarray
+        Geographic location of the observer, as latitude [rad], longitude [rad] and altitude [m]
+    time_jd : float or (N, ) ndarray
+        Julian date
+
+    Returns
+    -------
+    aer : (3, N) ndarray
+        Azimuth [rad] (clockwise from North), elevation [rad] and range [m]
+
+    Raises
+    ------
+    ValueError
+        If the inputs aren't 3xN arrays, or their lengths are not compatible
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import rdr_2_aer
+    >>> import numpy as np
+    >>> rdr = np.array([[5.2], [0.8], [7.2e6]])
+    >>> geo_loc = np.array([[0.7], [-1.8], [1500.0]])
+    >>> time_jd = 2454587.0
+    >>> aer = rdr_2_aer(rdr, geo_loc, time_jd)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(aer.ravel())
+    [      0.2616       0.7993 1102341.1796]
+
+    """
     # transform rdr to ijk frame
     ijk = rdr_2_ijk(rdr)
     # transform ijk frame to sez frame
@@ -483,7 +914,30 @@ def rdr_2_aer(rdr: _N, geo_loc: _N, time_jd: _N) -> _N:
 
 # %% Functions - rdr_2_ijk
 def rdr_2_ijk(rdr: _N) -> _N:
-    r"""Converts Ra/Dec/range to IJK cartesian."""
+    r"""
+    Converts Ra/Dec/range to IJK cartesian.
+
+    Parameters
+    ----------
+    rdr : (3, N) ndarray
+        Right ascension [rad], declination [rad] and range [m]
+
+    Returns
+    -------
+    ijk : (3, N) ndarray
+        Position in the Earth centered inertial (IJK) frame [m]
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import rdr_2_ijk
+    >>> import numpy as np
+    >>> rdr = np.array([[5.2], [0.8], [7.2e6]])
+    >>> ijk = rdr_2_ijk(rdr)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(ijk.ravel())
+    [ 2350214.7    -4431663.2595  5164963.8545]
+
+    """
     # pull out components
     ra = rdr[0, ...]
     de = rdr[1, ...]
@@ -495,7 +949,30 @@ def rdr_2_ijk(rdr: _N) -> _N:
 
 # %% Functions - sez_2_aer
 def sez_2_aer(sez: _N) -> _N:
-    r"""Converts SEZ cartesian to Az/El/range."""
+    r"""
+    Converts SEZ cartesian to Az/El/range.
+
+    Parameters
+    ----------
+    sez : (3, N) ndarray
+        Position in the South, East, Zenith frame of the observer [m]
+
+    Returns
+    -------
+    aer : (3, N) ndarray
+        Azimuth [rad] (clockwise from North), elevation [rad] and range [m]
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import sez_2_aer
+    >>> import numpy as np
+    >>> sez = np.array([[-6.0e5], [3.0e5], [7.0e5]])
+    >>> aer = sez_2_aer(sez)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(aer.ravel())
+    [     0.4636      0.8067 969535.9715]
+
+    """
     # pull out x, y, z row vectors
     x = sez[0, ...]
     y = sez[1, ...]
@@ -515,7 +992,41 @@ def sez_2_aer(sez: _N) -> _N:
 
 # %% Functions - sez_2_ijk
 def sez_2_ijk(sez: _N, geo_loc: _N, time_jd: _N) -> _N:
-    r"""Converts SEZ coordinates to IJK coordinates."""
+    r"""
+    Converts SEZ coordinates to IJK coordinates.
+
+    Parameters
+    ----------
+    sez : (3, N) ndarray
+        Position in the South, East, Zenith frame of the observer [m]
+    geo_loc : (3, 1) or (3, N) ndarray
+        Geographic location of the observer, as latitude [rad], longitude [rad] and altitude [m]
+    time_jd : float or (N, ) ndarray
+        Julian date
+
+    Returns
+    -------
+    ijk : (3, N) ndarray
+        Position in the Earth centered inertial (IJK) frame [m]
+
+    Raises
+    ------
+    ValueError
+        If the inputs aren't 3xN arrays, or their lengths are not compatible
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import sez_2_ijk
+    >>> import numpy as np
+    >>> sez = np.array([[-6.0e5], [3.0e5], [7.0e5]])
+    >>> geo_loc = np.array([[0.7], [-1.8], [1500.0]])
+    >>> time_jd = 2454587.0
+    >>> ijk = sez_2_ijk(sez, geo_loc, time_jd)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(ijk.ravel())
+    [ 2451316.0225 -4408279.8437  4997907.5519]
+
+    """
     # check the sizes, where a single vector or a single location is applied to all of the other
     _check_sizes(sez, geo_loc, func="sez_2_ijk", name="sez")
     # rotate to the IJK frame and then add the observer's position
@@ -524,7 +1035,50 @@ def sez_2_ijk(sez: _N, geo_loc: _N, time_jd: _N) -> _N:
 
 # %% Functions - rv_aer_2_ijk
 def rv_aer_2_ijk(r_aer: _N, v_aer: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N]:
-    r"""Converts position and velocity from Az/El/range to IJK cartesian."""
+    r"""
+    Converts position and velocity from Az/El/range to IJK cartesian.
+
+    Parameters
+    ----------
+    r_aer : (3, N) ndarray
+        Azimuth [rad] (clockwise from North), elevation [rad] and range [m]
+    v_aer : (3, N) ndarray
+        Azimuth rate [rad/s], elevation rate [rad/s] and range rate [m/s]
+    geo_loc : (3, 1) or (3, N) ndarray
+        Geographic location of the observer, as latitude [rad], longitude [rad] and altitude [m]
+    time_jd : float or (N, ) ndarray
+        Julian date
+
+    Returns
+    -------
+    r_ijk : (3, N) ndarray
+        Position in the Earth centered inertial (IJK) frame [m]
+    v_ijk : (3, N) ndarray
+        Velocity in the Earth centered inertial (IJK) frame [m/s]
+
+    Raises
+    ------
+    ValueError
+        If the inputs aren't 3xN arrays, or their lengths are not compatible
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import rv_aer_2_ijk
+    >>> import numpy as np
+    >>> r_aer = np.array([[0.5], [0.8], [1.0e6]])
+    >>> v_aer = np.array([[1.0e-3], [2.0e-3], [-5.0e3]])
+    >>> geo_loc = np.array([[0.7], [-1.8], [1500.0]])
+    >>> time_jd = 2454587.0
+    >>> r_ijk, v_ijk = rv_aer_2_ijk(r_aer, v_aer, geo_loc, time_jd)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(r_ijk.ravel())
+    [ 2484542.0285 -4398879.7776  5017821.3598]
+
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(v_ijk.ravel())
+    [ -682.4514 -1763.4023 -4969.664 ]
+
+    """
     # transform to SEZ frame
     r_sez, v_sez = rv_aer_2_sez(r_aer, v_aer)
     # transform to IJK frame
@@ -534,7 +1088,39 @@ def rv_aer_2_ijk(r_aer: _N, v_aer: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N
 
 # %% Functions - rv_aer_2_sez
 def rv_aer_2_sez(r_aer: _N, v_aer: _N) -> tuple[_N, _N]:
-    r"""Converts position and velocity from Az/El/range to SEZ cartesian."""
+    r"""
+    Converts position and velocity from Az/El/range to SEZ cartesian.
+
+    Parameters
+    ----------
+    r_aer : (3, N) ndarray
+        Azimuth [rad] (clockwise from North), elevation [rad] and range [m]
+    v_aer : (3, N) ndarray
+        Azimuth rate [rad/s], elevation rate [rad/s] and range rate [m/s]
+
+    Returns
+    -------
+    r_sez : (3, N) ndarray
+        Position in the South, East, Zenith frame of the observer [m]
+    v_sez : (3, N) ndarray
+        Velocity relative to the observer in the South, East, Zenith frame [m/s]
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import rv_aer_2_sez
+    >>> import numpy as np
+    >>> r_aer = np.array([[0.5], [0.8], [1.0e6]])
+    >>> v_aer = np.array([[1.0e-3], [2.0e-3], [-5.0e3]])
+    >>> r_sez, v_sez = rv_aer_2_sez(r_aer, v_aer)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(r_sez.ravel())
+    [-611417.6589  334018.9894  717356.0909]
+
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(v_sez.ravel())
+    [ 4650.1857 -1746.5149 -2193.367 ]
+
+    """
     # tranform position vector
     r_sez = aer_2_sez(r_aer)
 
@@ -559,7 +1145,50 @@ def rv_aer_2_sez(r_aer: _N, v_aer: _N) -> tuple[_N, _N]:
 
 # %% Functions - rv_ijk_2_aer
 def rv_ijk_2_aer(r_ijk: _N, v_ijk: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N]:
-    r"""Converts position and velocity IJK cartesian to Az/El/range."""
+    r"""
+    Converts position and velocity IJK cartesian to Az/El/range.
+
+    Parameters
+    ----------
+    r_ijk : (3, N) ndarray
+        Position in the Earth centered inertial (IJK) frame [m]
+    v_ijk : (3, N) ndarray
+        Velocity in the Earth centered inertial (IJK) frame [m/s]
+    geo_loc : (3, 1) or (3, N) ndarray
+        Geographic location of the observer, as latitude [rad], longitude [rad] and altitude [m]
+    time_jd : float or (N, ) ndarray
+        Julian date
+
+    Returns
+    -------
+    r_aer : (3, N) ndarray
+        Azimuth [rad] (clockwise from North), elevation [rad] and range [m]
+    v_aer : (3, N) ndarray
+        Azimuth rate [rad/s], elevation rate [rad/s] and range rate [m/s]
+
+    Raises
+    ------
+    ValueError
+        If the inputs aren't 3xN arrays, or their lengths are not compatible
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import rv_ijk_2_aer
+    >>> import numpy as np
+    >>> r_ijk = np.array([[2.5e6], [-4.5e6], [5.0e6]])
+    >>> v_ijk = np.array([[-6.0e3], [-1.0e3], [4.0e3]])
+    >>> geo_loc = np.array([[0.7], [-1.8], [1500.0]])
+    >>> time_jd = 2454587.0
+    >>> r_aer, v_aer = rv_ijk_2_aer(r_ijk, v_ijk, geo_loc, time_jd)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(r_aer.ravel())
+    [     0.5171      0.9034 993969.8638]
+
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(v_aer.ravel())
+    [  -0.0121    0.0004 1342.1159]
+
+    """
     # transform from IJK frame to SEZ frame
     r_sez, v_sez = rv_ijk_2_sez(r_ijk, v_ijk, geo_loc, time_jd)
     # transform from SEZ frame to AER frame
@@ -569,7 +1198,50 @@ def rv_ijk_2_aer(r_ijk: _N, v_ijk: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N
 
 # %% Functions - rv_ijk_2_sez
 def rv_ijk_2_sez(r_ijk: _N, v_ijk: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N]:
-    r"""Converts position and velocity from IJK to SEZ cartesian."""
+    r"""
+    Converts position and velocity from IJK to SEZ cartesian.
+
+    Parameters
+    ----------
+    r_ijk : (3, N) ndarray
+        Position in the Earth centered inertial (IJK) frame [m]
+    v_ijk : (3, N) ndarray
+        Velocity in the Earth centered inertial (IJK) frame [m/s]
+    geo_loc : (3, 1) or (3, N) ndarray
+        Geographic location of the observer, as latitude [rad], longitude [rad] and altitude [m]
+    time_jd : float or (N, ) ndarray
+        Julian date
+
+    Returns
+    -------
+    r_sez : (3, N) ndarray
+        Position in the South, East, Zenith frame of the observer [m]
+    v_sez : (3, N) ndarray
+        Velocity relative to the observer in the South, East, Zenith frame [m/s]
+
+    Raises
+    ------
+    ValueError
+        If the inputs aren't 3xN arrays, or their lengths are not compatible
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import rv_ijk_2_sez
+    >>> import numpy as np
+    >>> r_ijk = np.array([[2.5e6], [-4.5e6], [5.0e6]])
+    >>> v_ijk = np.array([[-6.0e3], [-1.0e3], [4.0e3]])
+    >>> geo_loc = np.array([[0.7], [-1.8], [1500.0]])
+    >>> time_jd = 2454587.0
+    >>> r_sez, v_sez = rv_ijk_2_sez(r_ijk, v_ijk, geo_loc, time_jd)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(r_sez.ravel())
+    [-534758.4089  304151.7946  780705.5913]
+
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(v_sez.ravel())
+    [-4138.6742 -6215.8173  1295.4741]
+
+    """
     # transform position from IJK to SEZ frame
     r_sez = ijk_2_sez(r_ijk, geo_loc, time_jd)
     # calculate omega vector (Earth spins about k axis)
@@ -584,9 +1256,38 @@ def rv_sez_2_aer(r_sez: _N, v_sez: _N) -> tuple[_N, _N]:
     r"""
     Converts position and velocity SEZ cartesian to Az/El/range.
 
+    Parameters
+    ----------
+    r_sez : (3, N) ndarray
+        Position in the South, East, Zenith frame of the observer [m]
+    v_sez : (3, N) ndarray
+        Velocity relative to the observer in the South, East, Zenith frame [m/s]
+
+    Returns
+    -------
+    r_aer : (3, N) ndarray
+        Azimuth [rad] (clockwise from North), elevation [rad] and range [m]
+    v_aer : (3, N) ndarray
+        Azimuth rate [rad/s], elevation rate [rad/s] and range rate [m/s]
+
     Notes
     -----
     #.  The azimuth and elevation rates are undefined when the position is directly overhead.
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import rv_sez_2_aer
+    >>> import numpy as np
+    >>> r_sez = np.array([[-6.0e5], [3.0e5], [7.0e5]])
+    >>> v_sez = np.array([[5.0e3], [2.0e3], [-1.0e3]])
+    >>> r_aer, v_aer = rv_sez_2_aer(r_sez, v_sez)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(r_aer.ravel())
+    [     0.4636      0.8067 969535.9715]
+
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(v_aer.ravel())
+    [    0.006      0.002  -3197.4059]
 
     """
     # transform position from SEZ to AER frame
@@ -607,7 +1308,50 @@ def rv_sez_2_aer(r_sez: _N, v_sez: _N) -> tuple[_N, _N]:
 
 # %% Functions - rv_sez_2_ijk
 def rv_sez_2_ijk(r_sez: _N, v_sez: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N]:
-    r"""Converts position and velocity SEZ to IJK cartesian."""
+    r"""
+    Converts position and velocity SEZ to IJK cartesian.
+
+    Parameters
+    ----------
+    r_sez : (3, N) ndarray
+        Position in the South, East, Zenith frame of the observer [m]
+    v_sez : (3, N) ndarray
+        Velocity relative to the observer in the South, East, Zenith frame [m/s]
+    geo_loc : (3, 1) or (3, N) ndarray
+        Geographic location of the observer, as latitude [rad], longitude [rad] and altitude [m]
+    time_jd : float or (N, ) ndarray
+        Julian date
+
+    Returns
+    -------
+    r_ijk : (3, N) ndarray
+        Position in the Earth centered inertial (IJK) frame [m]
+    v_ijk : (3, N) ndarray
+        Velocity in the Earth centered inertial (IJK) frame [m/s]
+
+    Raises
+    ------
+    ValueError
+        If the inputs aren't 3xN arrays, or their lengths are not compatible
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import rv_sez_2_ijk
+    >>> import numpy as np
+    >>> r_sez = np.array([[-6.0e5], [3.0e5], [7.0e5]])
+    >>> v_sez = np.array([[5.0e3], [2.0e3], [-1.0e3]])
+    >>> geo_loc = np.array([[0.7], [-1.8], [1500.0]])
+    >>> time_jd = 2454587.0
+    >>> r_ijk, v_ijk = rv_sez_2_ijk(r_sez, v_sez, geo_loc, time_jd)
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(r_ijk.ravel())
+    [ 2451316.0225 -4408279.8437  4997907.5519]
+
+    >>> with np.printoptions(precision=4, suppress=True):
+    ...     print(v_ijk.ravel())
+    [ 3188.0178 -1168.828  -4468.4286]
+
+    """
     # transform position from SEZ to IJK frame
     r_ijk = sez_2_ijk(r_sez, geo_loc, time_jd)
     # express SEZ velocity in IJK frame
@@ -1042,12 +1786,12 @@ def eclipse_fraction(altitude: _FN, beta: _FN) -> np.floating | _N:
 
     Examples
     --------
-    >>> from dstauffman.aerospace import eclipse_fraction
-    >>> altitude = 16000.0
-    >>> beta = 3.14/6
+    >>> from dstauffman.aerospace import eclipse_fraction, PI
+    >>> altitude = 500000.0
+    >>> beta = PI / 6
     >>> eclipse = eclipse_fraction(altitude, beta)
     >>> print(f"{eclipse:.4f}")
-    0.4740
+    0.3577
 
     """
     # force inputs to be ndarrays of the same shape so they can be indexed

@@ -60,7 +60,30 @@ AP_TO_KP[400] = 9.000  # "9o"
 
 # %% Functions - read_tci_data
 def read_tci_data(filename: Path) -> pd.DataFrame:
-    r"""Reads the TCI data from files provided online."""
+    r"""
+    Reads the TCI data from files provided online.
+
+    Parameters
+    ----------
+    filename : class pathlib.Path
+        Name of the file to read
+
+    Returns
+    -------
+    pandas.DataFrame
+        Thermosphere Climate Index data, with columns "Date" and "TCI"
+
+    Examples
+    --------
+    >>> from dstauffman import get_data_dir
+    >>> from dstauffman.aerospace import read_tci_data
+    >>> df = read_tci_data(get_data_dir() / "tci_info.txt")
+    >>> print(df.head(2))
+            Date           TCI
+    0 1947-04-29  4.030047e+11
+    1 1947-04-30  4.026858e+11
+
+    """
 
     def _convert_m_d_y(text: str) -> dt.datetime:
         """Convert a m-d-y string when each are floats (yet still whole integers)."""
@@ -75,7 +98,30 @@ def read_tci_data(filename: Path) -> pd.DataFrame:
 
 # %% Functions - read_kp_ap_etc_data
 def read_kp_ap_etc_data(filename: Path) -> pd.DataFrame:
-    """Read the Kp data and all the rest of it. Everything is a simple float or int with spaces in between."""
+    r"""
+    Read the Kp data and all the rest of it. Everything is a simple float or int with spaces in between.
+
+    Parameters
+    ----------
+    filename : class pathlib.Path
+        Name of the file to read
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per day, with the date in the "GMT" column, along with the Kp, ap, Ap, sunspot number and F10.7 values
+
+    Examples
+    --------
+    >>> from dstauffman import get_data_dir
+    >>> from dstauffman.aerospace import read_kp_ap_etc_data
+    >>> df = read_kp_ap_etc_data(get_data_dir() / "Kp_ap_Ap_SN_F107_since_1932.txt")
+    >>> print(df[["GMT", "Kp1", "ap1", "Ap", "SN"]].head(2))
+             GMT    Kp1  ap1  Ap  SN
+    0 1932-01-01  3.333   18  15  22
+    1 1932-01-02  3.667   22  26  43
+
+    """
     # fmt: off
     names = [
         "YYY", "MM", "DD", "days", "days_m", "Bsr", "dB", "Kp1", "Kp2", "Kp3", "Kp4", "Kp5", "Kp6", "Kp7", "Kp8",
@@ -91,7 +137,28 @@ def read_kp_ap_etc_data(filename: Path) -> pd.DataFrame:
 
 # %% Functions - read_kp_ap_nowcast
 def read_kp_ap_nowcast(filename: Path) -> pd.DataFrame:
-    """Read the every 3 hour Kp and Ap data."""
+    r"""
+    Read the every 3 hour Kp and Ap data.
+
+    Parameters
+    ----------
+    filename : class pathlib.Path
+        Name of the file to read
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per three hour interval, with its start time in the "GMT" column, along with the Kp and ap values
+
+    Examples
+    --------
+    >>> from dstauffman import get_data_dir
+    >>> from dstauffman.aerospace import read_kp_ap_nowcast
+    >>> df = read_kp_ap_nowcast(get_data_dir() / "Kp_ap_nowcast.txt")
+    >>> print(df.columns.to_list())
+    ['GMT', 'year', 'month', 'day', 'hour_start', 'hour_middle', 'days', 'days_m', 'Kp', 'ap', 'D']
+
+    """
     names = ["YYY", "MM", "DD", "hour_start", "hour_middle", "days", "days_m", "Kp", "ap", "D"]
     df = pd.read_table(filename, names=names, sep=r"\s+", comment="#")
     # convert year-moth-day to a GMT value (including hour)
@@ -102,7 +169,30 @@ def read_kp_ap_nowcast(filename: Path) -> pd.DataFrame:
 
 # %% Functions - load_solar_cycles
 def read_solar_cycles(filename: Path) -> pd.DataFrame:
-    """Read the solar cycle history."""
+    r"""
+    Read the solar cycle history.
+
+    Parameters
+    ----------
+    filename : class pathlib.Path
+        Name of the file to read
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per solar cycle, with its start and maximum dates, sunspot numbers, and durations in months
+
+    Examples
+    --------
+    >>> from dstauffman import get_data_dir
+    >>> from dstauffman.aerospace import read_solar_cycles
+    >>> df = read_solar_cycles(get_data_dir() / "Solar_Cycles.txt")
+    >>> print(df[["Solar_Cycle", "Start", "Maximum", "Duration_mons"]].head(2))
+       Solar_Cycle      Start    Maximum  Duration_mons
+    0            1 1755-02-01 1761-06-01          136.0
+    1            2 1766-06-01 1769-09-01          108.0
+
+    """
 
     def _get_duration(text: str) -> int | float:
         if not text:

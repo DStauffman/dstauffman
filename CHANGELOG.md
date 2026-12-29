@@ -36,6 +36,8 @@
 * Changed `chop` for `Kf`, `KfInnov` and `KfRecord` with `include_last=False` and `return_ends=True` to put the point at the final time in the last output, instead of dropping it.
 * Fixed `Kf.load` so that the result can be chopped, combined and saved again.
 * Fixed `make_categories_plot` with `single_lines=True` to put each channel on its own row, to use the correct window titles, and to apply the time label, display limits, `plot_zero` and `ylims` to every category.
+* Fixed `correlate_prn` to allow the shift to be a single integer, instead of raising an error.
+* Corrected docstrings that didn't match the code, such as wrong descriptions, array sizes, units, default values and options that didn't exist.
 
 ## August 2025 (by David C. Stauffer)
 

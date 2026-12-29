@@ -170,7 +170,35 @@ class Elements(Frozen):
         return elements
 
     def combine(self, elements2: Elements, /, *, inplace: bool = False) -> Elements:
-        r"""Combines two Elements structures together."""
+        r"""
+        Combines two Elements structures together.
+
+        Parameters
+        ----------
+        elements2 : class Elements
+            Orbital elements to add to the end of this instance
+        inplace : bool, optional, default is False
+            Whether to modify this instance instead of a copy
+
+        Returns
+        -------
+        class Elements
+            Combined orbital elements
+
+        Examples
+        --------
+        >>> from dstauffman.aerospace import Elements
+        >>> elements1 = Elements(2)
+        >>> elements1.a[:] = [7.0e6, 7.5e6]
+        >>> elements2 = Elements(1)
+        >>> elements2.a = 8.0e6
+        >>> elements = elements1.combine(elements2)
+        >>> print(elements.a)
+        [7000000. 7500000. 8000000.]
+        >>> print(len(elements1))
+        2
+
+        """
         # allow an empty structure to be passed through
         if np.size(self.a) == 0:
             if inplace:
@@ -186,7 +214,34 @@ class Elements(Frozen):
         return elements
 
     def print_keplerian(self, index: int | None = None) -> None:
-        r"""Prints the keplerian orbital elements in typical km/deg units."""
+        r"""
+        Prints the keplerian orbital elements in typical km/deg units.
+
+        Parameters
+        ----------
+        index : int, optional
+            Which set of elements to print, only needed when the instance has more than one
+
+        Examples
+        --------
+        >>> from dstauffman.aerospace import Elements, PI
+        >>> elements = Elements(1)
+        >>> elements.a = 7.0e6
+        >>> elements.e = 0.0
+        >>> elements.i = PI / 2
+        >>> elements.W = PI
+        >>> elements.w = 0.0
+        >>> elements.vo = 0.0
+        >>> elements.print_keplerian()
+        a = 7000.0 km
+        e = 0.0
+        i = 90.0 °
+        Ω = 180.0 °
+        ω = 0.0 °
+        vo = 0.0 °
+        M = 0.0 °
+
+        """
         this = self if index is None else self[index]
         M = anomaly_true_2_mean(this.vo, this.e)
         print(f"a = {this.a / 1000} km")
@@ -198,7 +253,35 @@ class Elements(Frozen):
         print(f"M = {M * RAD2DEG} {DEGREE_SIGN}")
 
     def print_equinoctial(self, index: int | None = None) -> None:
-        r"""Prints the orbital elements in equinoctial form in typical km/deg units."""
+        r"""
+        Prints the orbital elements in equinoctial form in typical km/deg units.
+
+        Parameters
+        ----------
+        index : int, optional
+            Which set of elements to print, only needed when the instance has more than one
+
+        Examples
+        --------
+        >>> from dstauffman.aerospace import Elements, PI
+        >>> elements = Elements(1)
+        >>> elements.a = 7.0e6
+        >>> elements.e = 0.0
+        >>> elements.i = 0.0
+        >>> elements.W = 0.0
+        >>> elements.w = 0.0
+        >>> elements.vo = PI / 2
+        >>> elements.print_equinoctial()
+        a = 7000.0 km  # semimajor axis
+        p = 7000.0 km  # parameter
+        f = 0.0 °  # eccentric cosine
+        g = 0.0 °  # eccentric sine
+        h = 0.0 °  # inclined cosine
+        k = 0.0 °  # inclined sine
+        L = 90.0 °  # true longitude
+        λ = 90.0 °  # mean longitude
+
+        """
         this = self if index is None else self[index]
         M = anomaly_true_2_mean(this.vo, this.e)  # mean anomaly
         p = this.a * (1.0 - this.e**2)  # parameter
@@ -263,6 +346,11 @@ def two_line_elements(line1: str, line2: str) -> Elements:
     -------
     elements : class Elements
         Orbit Elements
+
+    Raises
+    ------
+    ValueError
+        If either line has the wrong length, the wrong line number, or a field that can't be read as a number
 
     Notes
     -----
@@ -688,7 +776,7 @@ def oe_2_rv(
 
 # %% Functions - advance_true_anomaly
 def advance_true_anomaly(a: _FN, e: _FN, vo: _FN, mu: _FN, time: _FN) -> _FN:
-    """
+    r"""
     Advances the true anomaly.
 
     Takes the semimajor axis and eccentricity, along with mu (gravity constant) to advance the
@@ -706,6 +794,16 @@ def advance_true_anomaly(a: _FN, e: _FN, vo: _FN, mu: _FN, time: _FN) -> _FN:
         Gravitational Constant for the large body
     time : float or numpy.ndarray
         Delta time in seconds to advance the true anomaly by
+
+    Returns
+    -------
+    nu : float or numpy.ndarray
+        New true anomaly
+
+    Raises
+    ------
+    ValueError
+        If the eccentricities are for more than one type of orbit (elliptic, parabolic or hyperbolic)
 
     Examples
     --------
@@ -770,6 +868,11 @@ def advance_elements(elements: Elements, mu: _FN, time: _FN) -> Elements:
     time : float
         Delta time in seconds to advance the elements by
 
+    Returns
+    -------
+    new_elements : class Elements
+        Orbital elements at the new time
+
     Notes
     -----
     #.  The only parameters that will change are the true anomaly, the angles that depend on it (the
@@ -778,6 +881,7 @@ def advance_elements(elements: Elements, mu: _FN, time: _FN) -> Elements:
     Examples
     --------
     >>> from dstauffman.aerospace import advance_elements, Elements, OrbitType, PI
+    >>> import numpy as np
     >>> elements = Elements(1)
     >>> elements.a = 7e6
     >>> elements.e = 0.0
@@ -787,7 +891,7 @@ def advance_elements(elements: Elements, mu: _FN, time: _FN) -> Elements:
     >>> elements.vo = 0.0
     >>> elements.t = np.datetime64("2023-06-01T00:00:00")
     >>> elements.type = OrbitType.elliptic
-    >>> elements.equatorial = True
+    >>> elements.equatorial = False
     >>> elements.circular = True
     >>> mu = 3.9863e14
     >>> time = 600.0
@@ -806,7 +910,7 @@ def advance_elements(elements: Elements, mu: _FN, time: _FN) -> Elements:
      lo         = nan
      T          = nan
      type       = ...1
-     equatorial = True
+     equatorial = False
      circular   = True
      t          = 2023-06-01T00:10:00...
 

@@ -56,7 +56,22 @@ _USE_ASSERTIONS = True
 
 # %% Classes - QuatAssertionError
 class QuatAssertionError(AssertionError):
-    """Custom Quaternion Assertion Error class."""
+    r"""
+    Custom Quaternion Assertion Error class.
+
+    Raised by `quat_assertions` when a quaternion isn't valid.
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import quat_assertions, QuatAssertionError
+    >>> import numpy as np
+    >>> try:
+    ...     quat_assertions(np.array([1.0, 0.0, 0.0]))
+    ... except QuatAssertionError as err:
+    ...     print(err)
+    Quaternion has invalid size: "3"
+
+    """
 
 
 # %% Functions - _get_order
@@ -100,8 +115,14 @@ def suppress_quat_checks() -> None:
 
     Examples
     --------
-    >>> from dstauffman.aerospace import suppress_quat_checks
+    >>> from dstauffman.aerospace import quat_assertions, suppress_quat_checks, unsuppress_quat_checks
+    >>> import numpy as np
+    >>> bad_quat = np.array([1.0, 1.0, 1.0, 1.0])
     >>> suppress_quat_checks()
+    >>> quat_assertions(bad_quat)  # would have raised an error
+
+    Turn the checks back on
+    >>> unsuppress_quat_checks()
 
     """
     global _USE_ASSERTIONS  # pylint: disable=global-statement  # noqa: PLW0603
@@ -119,8 +140,16 @@ def unsuppress_quat_checks() -> None:
 
     Examples
     --------
-    >>> from dstauffman.aerospace import unsuppress_quat_checks
+    >>> from dstauffman.aerospace import quat_assertions, QuatAssertionError, suppress_quat_checks, unsuppress_quat_checks
+    >>> import numpy as np
+    >>> bad_quat = np.array([1.0, 1.0, 1.0, 1.0])
+    >>> suppress_quat_checks()
     >>> unsuppress_quat_checks()
+    >>> try:
+    ...     quat_assertions(bad_quat)
+    ... except QuatAssertionError as err:
+    ...     print(err)
+    Quaternion has invalid normalization error "3.0".
 
     """
     global _USE_ASSERTIONS  # pylint: disable=global-statement  # noqa: PLW0603
@@ -142,6 +171,12 @@ def quat_assertions(quat: _Q, *, precision: float = 1e-12, skip_assertions: bool
         Flag to override all the checks
     allow_nans : bool, optional, default is False
         Whether to allow quaternions of all NaNs
+
+    Raises
+    ------
+    QuatAssertionError
+        If the quaternion has the wrong size, isn't real, isn't normalized, has a negative scalar component, or has NaNs
+        that aren't allowed
 
     Examples
     --------
@@ -579,6 +614,11 @@ def quat_from_euler(angles: ArrayLike, seq: ArrayLike | None = None, **kwargs: U
     quat : ndarray (4,) or (4, N)
         quaternion representing the euler rotation(s)
 
+    Raises
+    ------
+    ValueError
+        If the angles have more than two dimensions
+
     Notes
     -----
     #.  Adapted from GARSE by David C. Stauffer in April 2015.
@@ -678,6 +718,11 @@ def quat_interp(time: _N, quat: _Q, ti: _N, inclusive: bool = True, **kwargs: Un
     -------
     qout : ndarray (4, B)
         interpolated quaternion at ti
+
+    Raises
+    ------
+    ValueError
+        If inclusive is True and any desired time is outside the range of the time vector
 
     Notes
     -----
@@ -1136,6 +1181,11 @@ def quat_to_euler(
     euler : ndarray, (3, N)
         Euler angles [rad]
 
+    Raises
+    ------
+    ValueError
+        If the rotation sequence is not one of the allowed options
+
     See Also
     --------
     quat_mult, quat_inv, quat_norm, quat_prop, quat_times_vector, quat_from_euler
@@ -1293,7 +1343,7 @@ def quat_to_euler(
 def convert_att_quat_to_body_rate(
     time: _N | _D, quat: _Qs, *, append: bool = True, **kwargs: Unpack[_QuatAssertionKwargs]
 ) -> _Vs:
-    """
+    r"""
     Convert a time history of attitude quaternions into the equivalent body rates that would produce them.
 
     Parameters
@@ -1309,26 +1359,25 @@ def convert_att_quat_to_body_rate(
 
     Returns
     -------
-    rates (3, N)
+    rates : (3, N)
         Body rate history
 
+    Raises
+    ------
+    QuatAssertionError
+        If there are fewer than two quaternions
 
     Examples
     --------
-    >>> from dstauffman.aerospace import convert_att_quat_to_body_rate, quat_prop
+    >>> from dstauffman.aerospace import convert_att_quat_to_body_rate, qrot
     >>> import numpy as np
-    >>> num_pts = 5
-    >>> rates = np.tile(np.array([[0.01], [0.02], [-0.03]]), num_pts)
-    >>> delta_time = 0.1
-    >>> time = np.arange(0, num_pts*delta_time, delta_time)
-    >>> init_quat = np.array([0.5, 0.5, -0.5, 0.5])
-    >>> quat = np.empty((4, num_pts))
-    >>> quat[:, 0] = init_quat
-    >>> for i in range(1, num_pts):
-    ...     quat[:, i] = quat_prop(quat[:, i-1], rates[:, i-1])
-    >>> exp = 1/delta_time * rates
-    >>> out = convert_att_quat_to_body_rate(time, quat)
-    >>> np.testing.assert_array_almost_equal(out, exp, decimal=4)
+    >>> time = np.array([0.0, 0.1, 0.2, 0.3])
+    >>> quat = qrot(3, 0.02 * time)  # rotating about the Z axis at 0.02 rad/s
+    >>> rates = convert_att_quat_to_body_rate(time, quat)
+    >>> print(np.round(rates, 6))
+    [[0.   0.   0.   0.  ]
+     [0.   0.   0.   0.  ]
+     [0.02 0.02 0.02 0.02]]
 
     """
     if quat.ndim < 2 or quat.shape[1] < 2:

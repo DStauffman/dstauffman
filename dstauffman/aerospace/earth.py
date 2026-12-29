@@ -83,6 +83,11 @@ def geod2ecf(
     z : (N, ) ndarray, optional
         Position XYZ vector [m]
 
+    Raises
+    ------
+    ValueError
+        If the value for units or output is not one of the allowed options
+
     Notes
     -----
     #.  Written by David C. Stauffer in July 2021.  Includes options for "m" or "ft", and 3xN
@@ -212,6 +217,11 @@ def ecf2geod(
         Geodetic longitude [rad]
     alt : (N, ) ndarray
         Geodetic altitude [m]
+
+    Raises
+    ------
+    ValueError
+        If the value for units, output or algorithm is not one of the allowed options
 
     Notes
     -----
@@ -377,6 +387,11 @@ def find_earth_intersect(
     -------
     (3, ) or (3, N) ndarray
         Location on the surface of the Earth, or NaNs if it isn't in the direction being looked at
+
+    Raises
+    ------
+    ValueError
+        If the value for units is not one of the allowed options
 
     Notes
     -----

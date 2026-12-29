@@ -282,6 +282,11 @@ def quat_interp_single(time: _N, quat: _Q, ti: _N) -> _Q:
     qout : ndarray (4, )
         interpolated quaternion at ti
 
+    Raises
+    ------
+    ValueError
+        If the desired time is outside the range of the time vector
+
     Notes
     -----
     #.  Optimized for a single lookup by David C. Stauffer in February 2021.

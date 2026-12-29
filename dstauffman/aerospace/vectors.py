@@ -63,6 +63,11 @@ def rot(axis: int, angle: float) -> _DCM:
     dcm : (3x3) ndarray
         direction cosine matrix
 
+    Raises
+    ------
+    ValueError
+        If the axis is not 1, 2 or 3
+
     See Also
     --------
     drot
@@ -123,6 +128,11 @@ def drot(axis: int, angle: float) -> _DCM:
     -------
     trans : (3x3) ndarray
         transformation matrix
+
+    Raises
+    ------
+    ValueError
+        If the axis is not 1, 2 or 3
 
     See Also
     --------
@@ -324,7 +334,9 @@ def cart2sph(x: _FN, y: _FN, z: _FN) -> tuple[_FN, _FN, _FN]:
     Examples
     --------
     >>> from dstauffman.aerospace import cart2sph
-    >>> (az, el, rad) = cart2sph(3, 4, 5)
+    >>> (az, el, rad) = cart2sph(3.0, 4.0, 5.0)
+    >>> print(f"{az:.4f}, {el:.4f}, {rad:.4f}")
+    0.9273, 0.7854, 7.0711
 
     """
     xy2 = x**2 + y**2
@@ -370,12 +382,13 @@ def sph2cart(az: _FN, el: _FN, rad: _FN) -> tuple[_FN, _FN, _FN]:
 
     Examples
     --------
-    >>> from dstauffman.aerospace import sph2cart
-    >>> from numpy import pi
-    >>> az = pi/2
-    >>> el = -pi
-    >>> rad = 1
+    >>> from dstauffman.aerospace import PI, sph2cart
+    >>> az = PI / 3
+    >>> el = PI / 6
+    >>> rad = 2.0
     >>> (x, y, z) = sph2cart(az, el, rad)
+    >>> print(f"{x:.4f}, {y:.4f}, {z:.4f}")
+    0.8660, 1.5000, 1.0000
 
     """
     rcos_el = rad * np.cos(el)
@@ -483,10 +496,14 @@ def interp_vector(
     --------
     >>> from dstauffman.aerospace import interp_vector
     >>> import numpy as np
-    >>> xp = np.array([0.0, 111.0, 2000.0, 5000.0])
-    >>> yp = np.array([0.0, 1.0, -2.0, 3.0])
-    >>> x = np.arange(0.0, 6001.0)
-    >>> y = interp_vector(x, xp, yp, extrapolate=True)
+    >>> xp = np.array([0.0, 1.0, 2.0])
+    >>> yp = np.array([[0.0, 10.0, 20.0], [5.0, 5.0, 5.0], [1.0, 0.0, -1.0]])
+    >>> x = np.array([0.5, 1.75])
+    >>> y = interp_vector(x, xp, yp)
+    >>> print(y)
+    [[ 5.   17.5 ]
+     [ 5.    5.  ]
+     [ 0.5  -0.75]]
 
     """
     x_is_datetime = is_datetime(x)

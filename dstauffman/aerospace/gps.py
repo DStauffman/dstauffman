@@ -182,6 +182,11 @@ def get_prn_bits(sat: int) -> tuple[int, int]:
     b2 : int
         bit 2 for xor step in PRN sequence generator
 
+    Raises
+    ------
+    ValueError
+        If the satellite number is not in the table
+
     See Also
     --------
     dstauffman.aerospace.correlate_prn, dstauffman.aerospace.generate_prn
@@ -579,6 +584,11 @@ def gps_to_utc_datetime(
     -------
     date_out : class datetime.datetime
         UTC date
+
+    Raises
+    ------
+    ValueError
+        If the value for form is not one of the allowed options
 
     See Also
     --------
