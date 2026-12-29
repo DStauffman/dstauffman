@@ -27,6 +27,28 @@ else:
 if HAVE_NUMPY:
     import numpy as np
 
+_HAVE_JAX = importlib.util.find_spec("jax") is not None
+_ORIG_X64: list[bool] = []
+
+
+# %% Setup and teardown
+def setUpModule() -> None:
+    r"""Enable 64-bit calculations in jax, which otherwise silently uses 32-bit."""
+    # Note: use the config instead of the JAX_ENABLE_X64 environment variable, as jax may already be imported
+    if _HAVE_JAX:
+        import jax  # pylint: disable=import-outside-toplevel  # noqa: PLC0415
+
+        _ORIG_X64.append(jax.config.jax_enable_x64)
+        jax.config.update("jax_enable_x64", True)
+
+
+def tearDownModule() -> None:
+    r"""Restore the original jax precision, so that other tests are not affected."""
+    if _HAVE_JAX:
+        import jax  # pylint: disable=import-outside-toplevel  # noqa: PLC0415
+
+        jax.config.update("jax_enable_x64", _ORIG_X64.pop())
+
 
 # %% aerospace.enforce_pos_scalar_keras
 @unittest.skipIf(not _HAVE_OPS, "Skipping due to missing keras and/or jax dependency.")

@@ -2489,7 +2489,7 @@ def add_datashaders(
     >>> data = np.sin(time)
     >>> fig, ax = plt.subplots()
     >>> _ = ax.plot(time[::1000], data[::1000], ".")
-    >>> add_datashaders([{"time": time, "data": data, "ax": ax, "color": "xkcd:blue"}])  # doctest: +SKIP
+    >>> add_datashaders([{"time": time, "data": data, "ax": ax, "color": "xkcd:blue"}])
 
     Close plot
     >>> plt.close(fig)
