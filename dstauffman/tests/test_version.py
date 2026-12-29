@@ -8,6 +8,7 @@ Notes
 """
 
 # %% Imports
+import tomllib
 import unittest
 
 import dstauffman as dcs
@@ -16,8 +17,10 @@ import dstauffman as dcs
 # %% version_info
 class Test_version_info(unittest.TestCase):
     r"""
-    Tests the get_root_dir function with the following cases:
-        call the function
+    Tests the version_info constant with the following cases:
+        Minimum version
+        Release history
+        Matches pyproject.toml
     """
 
     def test_version_info(self) -> None:
@@ -33,6 +36,14 @@ class Test_version_info(unittest.TestCase):
             if "dstauffman 3.0" in line:
                 found = True
         self.assertTrue(found)
+
+    def test_matches_pyproject(self) -> None:
+        file = dcs.get_root_dir().parent.joinpath("pyproject.toml")
+        if not file.is_file():
+            self.skipTest("The pyproject.toml file is only available in the repository.")
+        project = tomllib.loads(file.read_text(encoding="utf-8"))["project"]
+        self.assertEqual(project["name"], "dstauffman")
+        self.assertEqual(dcs.__version__, project["version"])
 
 
 # %% Unit test execution
