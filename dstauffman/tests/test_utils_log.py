@@ -90,9 +90,6 @@ class Test_fix_rollover(unittest.TestCase):
         np.testing.assert_array_equal(unrolled, exp)
         mock_logger.log.assert_called_with(LogLevel.L6, "corrected %s top to bottom rollover(s)", 3)
 
-    def test_recursive(self, mock_logger: Mock) -> None:
-        pass  # TODO: figure out a test case where this actually happens.  I think the code was there for a reason?
-
     def test_empty(self, mock_logger: Mock) -> None:
         data = dcs.fix_rollover(np.array([]), self.roll)
         self.assertEqual(data.ndim, 1)
@@ -134,6 +131,24 @@ class Test_fix_rollover(unittest.TestCase):
         mock_logger.log.assert_any_call(LogLevel.L6, "corrected %s bottom to top rollover(s)", 3)
         mock_logger.log.assert_any_call(LogLevel.L6, "corrected %s rollovers due to acceleration checks", 4)
         self.assertGreater(mock_logger.log.call_count, 3)
+
+    def test_outlier_options(self, mock_logger: Mock) -> None:
+        # the rate increases to more than half the roll, so it can only be found from the acceleration
+        exp = np.cumsum(np.hstack((np.full(50, 1.0), np.full(50, 6.0))))
+        data = exp % 10
+        self.assertGreater(np.max(np.abs(dcs.fix_rollover(data, 10) - exp)), 100)
+        for kwargs in ({}, {"sigma": 4.0}, {"num_iters": 1}, {"hardmax": 5.0}):
+            with self.subTest(kwargs=kwargs):
+                unrolled = dcs.fix_rollover(data, 10, check_accel=True, **kwargs)
+                np.testing.assert_allclose(unrolled, exp, atol=1e-12)
+
+    def test_bad_outlier_options(self, mock_logger: Mock) -> None:
+        for name in ("inplace", "return_stats"):
+            for check_accel in (True, False):
+                with self.subTest(name=name, check_accel=check_accel):
+                    with self.assertRaises(TypeError) as context:
+                        dcs.fix_rollover(self.data, self.roll, check_accel=check_accel, **{name: True})
+                    self.assertEqual(str(context.exception), f"Unexpected keyword argument(s): {name}.")
 
 
 # %% remove_outliers

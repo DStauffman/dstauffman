@@ -401,6 +401,7 @@ def find_earth_intersect(
         such as when pointing away from the Earth.
     #.  When inside the Earth, the point where the line enters is always behind the position, so only use_backside=True
         will find an intersection.
+    #.  Updated by David C. Stauffer in December 2026 to return NaNs when the pointing vector is all zeros.
 
     See Also
     --------
@@ -460,11 +461,8 @@ def find_earth_intersect(
         - b**2*px**2*uy**2 + 2*b**2*px*py*ux*uy - b**2*py**2*ux**2
     )  # fmt: skip
     magnitude = a**2 * uz**2 + b**2 * ux**2 + b**2 * uy**2
-    if magnitude.size == 1:
-        if magnitude == 0:
-            magnitude = 1.0
-    else:
-        magnitude[magnitude == 0] = 1
+    # a pointing vector of all zeros has no direction, so it can't intersect anything
+    magnitude = np.where(magnitude == 0, np.nan, magnitude)
 
     if use_backside:
         d = (component + b * np.sqrt(radical, where=radical >= 0, out=np.full(radical.shape, np.nan))) / magnitude

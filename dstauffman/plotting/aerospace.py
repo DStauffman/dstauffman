@@ -473,6 +473,8 @@ def plot_attitude(
     ------
     NotImplementedError
         If truth is given, as that isn't implemented yet
+    ValueError
+        If neither input has one of the fields
 
     Examples
     --------
@@ -573,13 +575,16 @@ def plot_attitude(
         if not printed:
             logger.log(LogLevel.L4, "Plotting %s plots ...", description)
             printed = True
+        # check for the field, which may only exist in one of the inputs, such as when the other is a default Kf
+        if not hasattr(kf1, field) and not hasattr(kf2, field):
+            raise ValueError(f'Neither input has a "{field}" field.')
         # make plots
         out = make_quaternion_plot(  # type: ignore[call-overload, misc]
             description,
             kf1.time,
             kf2.time,
-            getattr(kf1, field),
-            getattr(kf2, field),
+            getattr(kf1, field, None),
+            getattr(kf2, field, None),
             name_one=name_one,
             name_two=name_two,
             time_units=time_units,
@@ -685,10 +690,12 @@ def plot_los(
     ------
     NotImplementedError
         If truth is given, as that isn't implemented yet
+    ValueError
+        If neither input has one of the fields
 
     Notes
     -----
-    #.  The line of sight field is not part of `Kf`, so both inputs must be from a class that adds it.
+    #.  The line of sight field is not part of `Kf`, so at least one input must be from a class that adds it.
     #.  This is a wrapper to `plot_attitude`, where the line of sight is expressed as a quaternion.
 
     Examples

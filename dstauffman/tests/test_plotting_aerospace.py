@@ -18,7 +18,7 @@ import warnings
 from slog import LogLevel
 
 from dstauffman import HAVE_MPL, HAVE_NUMPY
-from dstauffman.aerospace import Kf
+from dstauffman.aerospace import Kf, qrot
 import dstauffman.plotting as plot
 
 if TYPE_CHECKING:
@@ -119,13 +119,57 @@ class Test_plotting_plot_attitude(unittest.TestCase):
 
 
 # %% plotting.plot_los
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_plot_los(unittest.TestCase):
     r"""
     Tests the plotting.plot_los function with the following cases:
-        TBD
+        Single input
+        Only in second input
+        Comparison
+        Second input without the field
+        No field in either input
     """
 
-    pass  # TODO: write this
+    class _KfLos(Kf):
+        def __init__(self, name: str, offset: float = 0.0) -> None:
+            super().__init__(name=name)
+            time = np.arange(11.0)
+            self.time = time
+            self.los = qrot(3, 0.01 * time + offset)
+
+    def setUp(self) -> None:
+        self.kf1 = self._KfLos("KF1")
+        self.kf2 = self._KfLos("KF2", offset=50e-6)
+        self.opts = plot.Opts()
+        self.opts.show_plot = False
+        self.figs: list[Figure] = []
+
+    def test_single(self) -> None:
+        self.figs += plot.plot_los(self.kf1, opts=self.opts)  # type: ignore[call-overload]
+        self.assertEqual(len(self.figs), 1)
+
+    def test_only_second(self) -> None:
+        self.figs += plot.plot_los(kf2=self.kf2, opts=self.opts)  # type: ignore[call-overload]
+        self.assertEqual(len(self.figs), 1)
+
+    def test_comparison(self) -> None:
+        figs, err = plot.plot_los(self.kf1, self.kf2, opts=self.opts, return_err=True)  # type: ignore[call-overload]
+        self.figs += figs
+        np.testing.assert_allclose(err["los"]["mag"], 50e-6, rtol=1e-6)
+
+    def test_missing_in_second(self) -> None:
+        kf2 = Kf(name="KF2")
+        kf2.time = np.arange(11.0)
+        self.figs += plot.plot_los(self.kf1, kf2, opts=self.opts)  # type: ignore[call-overload]
+        self.assertEqual(len(self.figs), 1)
+
+    def test_missing_in_both(self) -> None:
+        with self.assertRaises(ValueError) as context:
+            plot.plot_los(Kf(), opts=self.opts)  # type: ignore[call-overload]
+        self.assertEqual(str(context.exception), 'Neither input has a "los" field.')
+
+    def tearDown(self) -> None:
+        plot.close_all(self.figs)
 
 
 # %% plotting.plot_position

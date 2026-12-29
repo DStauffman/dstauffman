@@ -800,6 +800,46 @@ class Test_estimation_batch__predict_func_change(unittest.TestCase):
         self.assertEqual(delta_func, self.pred_change)
 
 
+# %% estimation.batch._calc_cosmax
+@unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
+class Test_estimation_batch__calc_cosmax(unittest.TestCase):
+    r"""
+    Tests the estimation.batch._calc_cosmax function with the following cases:
+        Nominal
+        Units don't matter
+        Best fit
+        Perfect fit
+        Parameter with no effect
+    """
+
+    def setUp(self) -> None:
+        self.jacobian = np.array([[1.0, 0.0], [0.0, 2.0], [0.0, 0.0]])
+        self.innovs = np.array([0.0, -3.0, 4.0])
+
+    def _calc(self) -> float:
+        return estm.batch._calc_cosmax(self.jacobian, self.innovs, self.jacobian.T @ self.innovs)
+
+    def test_nominal(self) -> None:
+        self.assertAlmostEqual(self._calc(), 0.6, 14)
+
+    def test_units(self) -> None:
+        self.jacobian *= np.array([1e6, 1e-6])
+        self.innovs *= 1000.0
+        self.assertAlmostEqual(self._calc(), 0.6, 14)
+
+    def test_best_fit(self) -> None:
+        self.innovs = np.array([0.0, 0.0, 4.0])
+        self.assertEqual(self._calc(), 0.0)
+
+    def test_perfect_fit(self) -> None:
+        self.innovs = np.zeros(3)
+        self.assertEqual(self._calc(), 0.0)
+
+    def test_no_effect(self) -> None:
+        self.jacobian[:, 0] = 0.0
+        self.assertAlmostEqual(self._calc(), 0.6, 14)
+
+
 # %% estimation.batch._check_for_convergence
 @patch("dstauffman.estimation.batch.logger")
 class Test_estimation_batch__check_for_convergence(unittest.TestCase):
@@ -1385,7 +1425,9 @@ class Test_estimation_run_bpe(unittest.TestCase):
         self.assertEqual(self.opti_opts.model_args["sim_params"].magnitude, 3.5)
         # check the overall progression of the log
         messages = [x.args[1] for x in mock_logger.log.call_args_list]
-        self.assertEqual(messages.count("Running iteration %s."), bpe_results.num_iters)
+        # the last iteration only checks for convergence, so it isn't included in the number of iterations
+        self.assertLess(bpe_results.num_iters, self.opti_opts.max_iters)
+        self.assertEqual(messages.count("Running iteration %s."), bpe_results.num_iters + 1)
         major = ["Validating optimization options.", "Running initial simulation.", "Running iteration %s."]
         major += ["Running final simulation.", "Analyzing final results.", "BPE Model completed: %s"]
         indices = [messages.index(x) for x in major]
@@ -1510,6 +1552,94 @@ class Test_estimation_run_bpe(unittest.TestCase):
             files = (self.opti_opts.output_results, Path("bpe_results_iter_1.hdf5"), Path("cur_results_iter_1.hdf5"))
             for this_file in files:
                 self.opti_opts.output_folder.joinpath(this_file).unlink(missing_ok=True)
+
+
+# %% estimation.run_bpe - convergence
+class _LineParams:
+    r"""Slope and offset of a line."""
+
+    def __init__(self, values: list[float]) -> None:
+        self.values: _N = np.array(values)
+
+
+def _line_model(line: _LineParams) -> _N:
+    out: _N = line.values[0] * np.linspace(0.0, 4.0, 41) + line.values[1]
+    return out
+
+
+def _line_cost(results: _N, line: _LineParams, truth: _N) -> _N:  # noqa: ARG001
+    return results - truth
+
+
+def _get_line(names: list[str], line: _LineParams) -> _N:  # noqa: ARG001
+    return line.values.copy()
+
+
+def _set_line(names: list[str], values: _N, line: _LineParams) -> None:  # noqa: ARG001
+    line.values = values.copy()
+
+
+@unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
+@patch("dstauffman.estimation.batch.logger")
+class Test_estimation_run_bpe_convergence(unittest.TestCase):
+    r"""
+    Tests how the estimation.run_bpe function converges with the following cases:
+        Trust radius expands by a factor when the last step didn't go far enough
+        Trust radius doesn't expand when the last step went too far
+        Convergence from the gradient
+    """
+
+    def setUp(self) -> None:
+        self.opti_opts = estm.OptiOpts()
+        self.opti_opts.model_func = _line_model
+        self.opti_opts.model_args = {"line": _LineParams([1.0, 0.0])}
+        self.opti_opts.cost_func = _line_cost
+        self.opti_opts.cost_args = {"truth": _line_model(_LineParams([3.0, 2.0]))}
+        self.opti_opts.get_param_func = _get_line
+        self.opti_opts.set_param_func = _set_line
+        self.opti_opts.params = [estm.OptiParam("slope"), estm.OptiParam("offset")]
+
+    def _get_values(self, mock_logger: Mock, text: str) -> list[float]:
+        return [x.args[2] for x in mock_logger.log.call_args_list if x.args[1].startswith(text)]
+
+    def test_expand(self, mock_logger: Mock) -> None:
+        mock_logger.level = LogLevel.L5
+        self.opti_opts.search_method = "levenberg_marquardt"
+        self.opti_opts.grow_radius = 3.0
+        bpe_results, _ = estm.run_bpe(self.opti_opts)
+        np.testing.assert_allclose(bpe_results.final_params, [3.0, 2.0], atol=1e-8)  # type: ignore[arg-type]
+        values = self._get_values(mock_logger, "Old step still in descent direction")
+        self.assertEqual(values[:3], [3.0, 9.0, 27.0])
+
+    def test_overshoot(self, mock_logger: Mock) -> None:
+        mock_logger.level = LogLevel.L5
+        jacobian = np.eye(2)
+        step = np.array([1.0, 1.0])
+        # the first step is towards the truth, and then the new gradient is either uphill or downhill in that direction
+        for sign, exp in ((1.0, []), (-1.0, [2.0])):
+            with self.subTest(sign=sign):
+                mock_logger.reset_mock()
+                self.opti_opts.max_iters = 2
+                diffs = [(jacobian, -step, jacobian), (jacobian, sign * step, jacobian)]
+                with (
+                    patch("dstauffman.estimation.batch._finite_differences", side_effect=diffs),
+                    patch("dstauffman.estimation.batch._levenberg_marquardt", return_value=step),
+                ):
+                    estm.run_bpe(self.opti_opts)
+                self.assertEqual(self._get_values(mock_logger, "Old step still in descent direction"), exp)
+
+    def test_cosmax(self, mock_logger: Mock) -> None:
+        mock_logger.level = LogLevel.L5
+        # add an error that can't be fit, and turn off the other tolerances
+        assert self.opti_opts.cost_args is not None
+        self.opti_opts.cost_args["truth"][::2] += 0.1
+        self.opti_opts.tol_delta_step = 0.0
+        self.opti_opts.tol_delta_cost = 0.0
+        bpe_results, _ = estm.run_bpe(self.opti_opts)
+        self.assertLess(bpe_results.num_iters, self.opti_opts.max_iters)
+        values = self._get_values(mock_logger, "Declare convergence because cosmax")
+        self.assertEqual(len(values), 1)
+        self.assertLessEqual(values[0], self.opti_opts.tol_cosmax_grad)
 
 
 # %% Unit test execution

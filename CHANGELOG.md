@@ -21,7 +21,7 @@
 * Raised the minimum versions of the optional dependencies to ones that work with numpy v2, and added keras to the `aiml` option.
 * Set the `JAX_LOGGING_LEVEL` environment variable to "INFO" when not already specified, as jax couldn't be imported after `slog`.
 * Fixed `run_bpe` to set `num_iters` in the results, which was always zero.
-* Changed `find_earth_intersect` and `find_earth_intersect_wrapper` to return NaNs when the Earth is behind the given position, instead of a location on the far side of it.
+* Changed `find_earth_intersect` and `find_earth_intersect_wrapper` to return NaNs when the Earth is behind the given position, instead of a location on the far side of it. They also return NaNs when the pointing vector is all zeros, instead of the given position.
 * Changed the "sofair" algorithm in `ecf2geod` to pass NaNs through to the output, instead of raising an error.
 * Changed the quaternion functions to keep the array ordering (C or Fortran) of their inputs. Mixed orders return C.
 * Fixed `execute` and `execute_wrapper` to use the given `env` values, which were being ignored.
@@ -37,6 +37,10 @@
 * Fixed `Kf.load` so that the result can be chopped, combined and saved again.
 * Fixed `make_categories_plot` with `single_lines=True` to put each channel on its own row, to use the correct window titles, and to apply the time label, display limits, `plot_zero` and `ylims` to every category.
 * Fixed `correlate_prn` to allow the shift to be a single integer, instead of raising an error.
+* Fixed `run_bpe` to expand the trust radius when the last step didn't go far enough, instead of when it went too far, and to multiply by `grow_radius` instead of adding it. This changes the number of iterations, and can slightly change the results.
+* Changed `run_bpe` to use `tol_cosmax_grad` as a convergence check. Previously it had no effect.
+* Fixed `plot_attitude` and `plot_los` to work when only one of the inputs has the field to plot, which `plot_los` always needed for a single input.
+* Changed `fix_rollover` to raise an error for the `inplace` and `return_stats` options. Previously `inplace` turned off the acceleration checks and `return_stats` crashed. Also removed a recursive check that could never run.
 * Corrected docstrings that didn't match the code, such as wrong descriptions, array sizes, units, default values and options that didn't exist.
 * Filled in the missing parameters, returns, raises, attributes and examples in the docstrings, and replaced the examples that didn't show any results.
 

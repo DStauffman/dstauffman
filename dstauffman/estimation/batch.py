@@ -101,7 +101,8 @@ class OptiOpts(Frozen):
     max_iters : int
         Maximum number of iterations to run
     tol_cosmax_grad : float
-        Convergence tolerance for the gradient. It has no effect yet, as the value to compare against isn't calculated.
+        Convergence tolerance for the gradient, as the largest cosine of the angle between the innovations and the change in
+        them from any one parameter
     tol_delta_step : float
         Convergence tolerance for the length of the parameter step
     tol_delta_cost : float
@@ -1034,6 +1035,47 @@ def _predict_func_change(delta_param: _N, gradient: _M, hessian: _M) -> float:
     return delta_func  # type: ignore[return-value]
 
 
+# %% _calc_cosmax
+def _calc_cosmax(jacobian: _M, innovs: _N, gradient: _M) -> float:
+    r"""
+    Calculate the largest cosine of the angle between the innovations and any column of the Jacobian.
+
+    Parameters
+    ----------
+    jacobian : ndarray (M, N)
+        Jacobian, as the change in the innovations for each parameter
+    innovs : ndarray (M, )
+        Innovations
+    gradient : ndarray (N, )
+        gradient (1st derivatives) of the cost function
+
+    Returns
+    -------
+    cosmax : float
+        Largest cosine, from 0 when no parameter can improve the cost, to 1
+
+    Notes
+    -----
+    #.  Unlike the gradient, this doesn't depend on the units of the parameters or the innovations.
+    #.  Written by David C. Stauffer in December 2026.
+
+    Examples
+    --------
+    >>> from dstauffman.estimation.batch import _calc_cosmax
+    >>> import numpy as np
+    >>> jacobian = np.array([[1.0, 0.0], [0.0, 2.0], [0.0, 0.0]])
+    >>> innovs = np.array([0.0, 3.0, 4.0])
+    >>> gradient = jacobian.T @ innovs
+    >>> print(round(_calc_cosmax(jacobian, innovs, gradient), 6))
+    0.6
+
+    """
+    # a length of zero means a perfect fit or a parameter with no effect, where the gradient is also zero
+    lengths = norm(jacobian, axis=0) * norm(innovs)
+    lengths[lengths == 0] = 1.0
+    return float(np.max(np.abs(gradient) / lengths))
+
+
 # %% _check_for_convergence
 def _check_for_convergence(opti_opts: OptiOpts, cosmax: float, delta_step_len: float, pred_func_change: float) -> bool:
     r"""Check for convergence."""
@@ -1620,7 +1662,6 @@ def run_bpe(opti_opts: OptiOpts) -> tuple[BpeResults, Any]:
 
     # future calculations
     hessian_log_det_b = 0  # TODO: calculate somewhere later
-    cosmax = 1  # TODO: calculate somewhere later
 
     # run the initial model
     new_line = logger.level >= LogLevel.L5
@@ -1673,8 +1714,8 @@ def run_bpe(opti_opts: OptiOpts) -> tuple[BpeResults, Any]:
         # Check direction of the last step and the gradient. If the old step and the negative new
         # gradient are in the same general direction, then increase the trust radius.
         grad_dot_step = gradient.T @ delta_param
-        if grad_dot_step > 0 and iter_count > 1:
-            cur_results.trust_rad += opti_opts.grow_radius
+        if grad_dot_step < 0 and iter_count > 1:
+            cur_results.trust_rad *= opti_opts.grow_radius
             logger.log(
                 LogLevel.L8, "Old step still in descent direction, so expand current trust_radius to %s.", cur_results.trust_rad
             )
@@ -1690,6 +1731,7 @@ def run_bpe(opti_opts: OptiOpts) -> tuple[BpeResults, Any]:
         pred_func_change = _predict_func_change(delta_param, gradient, hessian)
 
         # check for convergence conditions
+        cosmax = _calc_cosmax(jacobian, cur_results.innovs, gradient)
         convergence = _check_for_convergence(opti_opts, cosmax, delta_step_len, pred_func_change)
         if convergence:
             break

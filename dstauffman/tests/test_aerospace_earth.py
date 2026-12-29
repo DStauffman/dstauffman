@@ -244,6 +244,7 @@ class Test_aerospace_find_earth_intersect(unittest.TestCase):
         Misses the Earth
         Pointing away
         Mix of hits and misses
+        No direction
         On the surface
         Inside the Earth
     """
@@ -297,6 +298,17 @@ class Test_aerospace_find_earth_intersect(unittest.TestCase):
     def test_mixed(self) -> None:
         position = np.column_stack([self.position, self.position])
         pointing = np.column_stack([self.pointing, -self.pointing])
+        earth_vec = space.find_earth_intersect(position, pointing)
+        np.testing.assert_array_almost_equal(earth_vec, np.column_stack([self.exp, np.full(3, np.nan)]))
+
+    def test_no_direction(self) -> None:
+        for use_backside in (False, True):
+            with self.subTest(use_backside=use_backside):
+                earth_vec = space.find_earth_intersect(self.position, np.zeros(3), use_backside=use_backside)
+                np.testing.assert_array_equal(earth_vec, np.full(3, np.nan))
+        # mixed in with a valid direction
+        position = np.column_stack([self.position, self.position])
+        pointing = np.column_stack([self.pointing, np.zeros(3)])
         earth_vec = space.find_earth_intersect(position, pointing)
         np.testing.assert_array_almost_equal(earth_vec, np.column_stack([self.exp, np.full(3, np.nan)]))
 

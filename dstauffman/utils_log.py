@@ -32,9 +32,8 @@ if TYPE_CHECKING:
     _FN = float | np.floating | _N
 
     class _OutlierKwArgs(TypedDict):
+        sigma: NotRequired[float]
         num_iters: NotRequired[int]
-        return_stats: NotRequired[bool]
-        inplace: NotRequired[bool]
         hardmax: NotRequired[float | None]
 
 
@@ -77,7 +76,7 @@ def fix_rollover(
         Whether to check the second derivative for acceleration rollovers
     **kwargs : dict
         Additional keyword arguments to pass to `remove_outliers` when check_accel is True, from
-        {"num_iters", "inplace", "hardmax"}
+        {"sigma", "num_iters", "hardmax"}
 
     Returns
     -------
@@ -90,6 +89,8 @@ def fix_rollover(
         If an axis is specified and the data is not 2D
     ValueError
         If the axis is not 0 or 1, or no axis is specified and the data is not 1D
+    TypeError
+        If given any other keyword arguments
 
     Notes
     -----
@@ -97,7 +98,7 @@ def fix_rollover(
         difference of more than half the rollover value, and then classifies the rollover as a top
         to bottom or bottom to top rollover.  It then rolls the data as a step function in partitions
         formed by the rollover points, so there will always be one more partition than rollover points.
-    #.  Function can call itself recursively.
+    #.  Function calls itself recursively when an axis is specified.
     #.  Adapted by David C. Stauffer from Matlab version in May 2020.
 
     Examples
@@ -127,6 +128,10 @@ def fix_rollover(
                 comp[roll_ix[i] + 1 :] += np.arange(1, num_el - roll_ix[i])
             elif mode == "--":
                 comp[roll_ix[i] + 1 :] -= np.arange(1, num_el - roll_ix[i])
+
+    # check for options that can't be used here, as the original accelerations and only a single output are needed
+    if bad_args := sorted(kwargs.keys() - {"sigma", "num_iters", "hardmax"}):
+        raise TypeError(f"Unexpected keyword argument(s): {', '.join(bad_args)}.")
 
     # call recursively when specifying an axis on 2D data
     if axis is not None:
@@ -181,11 +186,6 @@ def fix_rollover(
             # recreate output
             out = data + roll * comp
             logger.log(LogLevel.L6, "corrected %s rollovers due to acceleration checks", bad_ix.size)
-
-    # double check for remaining rollovers
-    if np.any(find_in_range(np.diff(out), min_=roll / 2, max_=-roll / 2)):
-        logger.log(LogLevel.L6, "A rollover was fixed recursively")
-        out = fix_rollover(out, roll, check_accel=check_accel, **kwargs)  # type: ignore[call-overload]
     return out
 
 
