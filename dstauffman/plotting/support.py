@@ -2422,26 +2422,14 @@ def save_images_to_pdf(
     if folder is None:
         folder = Path.cwd()
 
-    # create the metadata
-    meta: dict[str, str | dt.datetime] = {}
-    meta["Title"] = "PDF Figures"
-    meta["Author"] = get_username()
-    meta["CreationDate"] = dt.datetime.now()
-    meta["ModDate"] = meta["CreationDate"]
-
-    # Create PDF of images
+    # Create PDF of images, where the creation and modification dates are included automatically
     images = []
-    for ix, fig in enumerate(figs):
+    for fig in figs:
         fig_title = resolve_name(get_figure_title(fig))
-        this_image = folder.joinpath(fig_title + "." + plot_type)
-        image_rgba = Image.open(this_image)
-        image_jpg = image_rgba.convert("RGB")
-        if ix == 0:
-            im = image_jpg
-        else:
-            images.append(image_jpg)
-    if len(images) > 0:
-        im.save(filename, save_all=True, append_images=images, metadata=meta)  # TODO: metadata not saving?
+        with Image.open(folder.joinpath(fig_title + "." + plot_type)) as image_rgba:
+            images.append(image_rgba.convert("RGB"))
+    if images:
+        images[0].save(filename, "PDF", save_all=True, append_images=images[1:], title="PDF Figures", author=get_username())
 
 
 # %% add_datashaders

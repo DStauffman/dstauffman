@@ -49,6 +49,8 @@
 * Fixed `plot_covariance` and `plot_states` when the active states skip a number or are not given, instead of raising an error.
 * Fixed `plot_innov_hist` to include the axis in the title, so that saving the plots doesn't overwrite any of them, and to work when there are no normalized innovations.
 * Fixed `plot_position` to use the correct units for each field when plotting position and velocity together, and changed it and `plot_velocity` to raise an error if given truth, instead of ignoring it.
+* Fixed `save_images_to_pdf` to work with a single figure, where it never created the file, and to save the title and author.
+* Added the `Opts.match_date_form` method to convert the time units and limits to match the data being plotted, and used it in all of the plotting functions with time limits in `opts`. Now `plot_time_history`, `plot_time_difference` and `plot_bar_breakdown` work with dates without specifying the time units, and the limits can be any type of date.
 * Corrected docstrings that didn't match the code, such as wrong descriptions, array sizes, units, default values and options that didn't exist.
 * Filled in the missing parameters, returns, raises, attributes and examples in the docstrings, and replaced the examples that didn't show any results.
 

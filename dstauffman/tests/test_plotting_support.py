@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+import pathlib
 import platform
+import tempfile
 from types import SimpleNamespace
 from typing import NotRequired, TYPE_CHECKING, TypedDict
 import unittest
@@ -36,6 +38,7 @@ if HAVE_MPL:
     from matplotlib import colors
     import matplotlib.cm as cmx
     import matplotlib.pyplot as plt
+    from PIL import PdfParser
 if HAVE_NUMPY:
     import numpy as np
 try:
@@ -52,8 +55,6 @@ _HAVE_DISPLAY = plot.support._HAVE_DISPLAY
 _HAVE_QT_PLATFORM = "QT_QPA_PLATFORM" not in os.environ or os.environ["QT_QPA_PLATFORM"] != "offscreen"
 
 if TYPE_CHECKING:
-    import pathlib
-
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
     from numpy.typing import NDArray
@@ -1369,13 +1370,65 @@ class Test_plotting_save_figs_to_pdf(unittest.TestCase):
 
 
 # %% plotting.save_images_to_pdf
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_save_images_to_pdf(unittest.TestCase):
     r"""
     Tests the plotting.save_images_to_pdf function with the following cases:
-        TBD
+        Single figure
+        Multiple figures
+        All open figures
+        Different plot type
+        Missing image
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.folder = pathlib.Path(temp_dir.name)
+        self.filename = self.folder / "figs.pdf"
+        self.figs: list[Figure] = []
+        for i in range(3):
+            fig, ax = plt.subplots()
+            ax.plot([0, 1], [0, i])
+            fig.suptitle(f"Figure {i}")
+            assert fig.canvas.manager is not None
+            fig.canvas.manager.set_window_title(f"Figure {i}")
+            self.figs.append(fig)
+        plot.storefig(self.figs, self.folder, "png", show_warn=False)
+
+    def _check(self, num_pages: int) -> None:
+        with PdfParser.PdfParser(str(self.filename)) as pdf:
+            self.assertEqual(len(pdf.pages), num_pages)
+            self.assertEqual(pdf.info.Title, "PDF Figures")
+            for key in (b"Author", b"CreationDate", b"ModDate"):
+                self.assertIn(key, pdf.info)
+
+    def test_single(self) -> None:
+        plot.save_images_to_pdf(self.figs[0], self.folder, "png", self.filename)
+        self._check(1)
+
+    def test_multiple(self) -> None:
+        plot.save_images_to_pdf(self.figs, self.folder, "png", self.filename)
+        self._check(3)
+
+    def test_all_open(self) -> None:
+        nums = [fig.number for fig in self.figs[:2]]
+        with patch("dstauffman.plotting.support.plt.get_fignums", return_value=nums):
+            plot.save_images_to_pdf(None, self.folder, "png", self.filename)
+        self._check(2)
+
+    def test_plot_type(self) -> None:
+        plot.storefig(self.figs[0], self.folder, "jpg", show_warn=False)
+        plot.save_images_to_pdf(self.figs[0], self.folder, "jpg", self.filename)
+        self._check(1)
+
+    def test_missing_image(self) -> None:
+        with self.assertRaises(FileNotFoundError):
+            plot.save_images_to_pdf(self.figs, self.folder, "jpg", self.filename)
+        self.assertFalse(self.filename.is_file())
+
+    def tearDown(self) -> None:
+        plot.close_all(self.figs)
 
 
 # %% plotting.add_datashaders

@@ -28,6 +28,7 @@ from dstauffman import (
     HAVE_MPL,
     HAVE_NUMPY,
     histcounts,
+    is_datetime,
     np_digitize,
 )
 from dstauffman.plotting.generic import make_bar_plot, make_difference_plot, make_time_plot
@@ -544,6 +545,78 @@ class Opts(Frozen):
         )
         return self
 
+    def match_date_form(self, *times: Any) -> Opts:
+        r"""
+        Converts the time units and limits to match the form of the given times, modifying the instance in place.
+
+        If any of the times are dates, then everything is converted to numpy dates, otherwise any dates are converted to numbers.
+
+        Parameters
+        ----------
+        *times : array_like or list of array_like or None
+            Time vectors that will be plotted
+
+        Returns
+        -------
+        class Opts
+            This same instance
+
+        Raises
+        ------
+        ValueError
+            If date_zero is needed to convert a limit, but is not set
+
+        Notes
+        -----
+        #.  Each limit is converted based on its own type, so they can be any mix of numbers, datetimes and numpy dates. Limits
+            that are not set are left alone.
+        #.  Use `convert_dates` instead to convert to a specific form.
+
+        Examples
+        --------
+        >>> from dstauffman.plotting import Opts
+        >>> import datetime as dt
+        >>> import numpy as np
+        >>> opts = Opts(date_zero=dt.datetime(2026, 1, 1), rms_xmin=60.0)
+        >>> time = np.datetime64("2026-01-01", "ns") + np.arange(0, 300, 10).astype("timedelta64[s]")
+        >>> _ = opts.match_date_form(time)
+        >>> print(opts.time_base)
+        numpy
+
+        >>> print(opts.rms_xmin)
+        2026-01-01T00:01:00.000000000
+
+        """
+        date_forms = {"datetime", "numpy"}
+        is_date = any(is_datetime(x) for time in times for x in (time if isinstance(time, (list, tuple)) else (time,)))
+        # units for any numeric limits
+        num_form = "sec" if self.time_base in date_forms else self.time_base
+        new_form = "numpy" if is_date else num_form
+        # Note: check each limit individually, as they may already be dates even when the time units are not
+        for field, default in (("disp_xmin", -inf), ("disp_xmax", inf), ("rms_xmin", -inf), ("rms_xmax", inf)):
+            value = getattr(self, field)
+            if is_datetime(value) and not isinstance(value, dt.datetime):
+                if np.isnat(value):
+                    setattr(self, field, default)
+                    continue
+                old_form = "numpy"
+            elif isinstance(value, (dt.datetime, dt.date)):
+                old_form = "datetime"
+            elif value is not None and isfinite(value):
+                old_form = num_form
+            else:
+                continue
+            if old_form != new_form:
+                setattr(self, field, convert_date(value, form=new_form, date_zero=self.date_zero, old_form=old_form))
+        # update the units
+        if is_date:
+            self.time_base = self.time_unit = "numpy"
+        else:
+            self.time_base = num_form
+            if self.time_unit in date_forms:
+                self.time_unit = num_form
+        return self
+
     def pprint_non_defaults(self, return_text: bool = False, **kwargs: Any) -> str | None:
         r"""
         Displays only the non-default values within the structure.
@@ -705,6 +778,8 @@ def plot_time_history(
 
     # make local copy of opts that can be modified without changing the original
     this_opts = Opts() if opts is None else opts.__class__(opts)
+    # allow opts to convert as necessary
+    this_opts.match_date_form(time)
     # opts overrides
     this_opts.case_name = kwargs.pop("case_name", this_opts.case_name)
     this_opts.save_plot = kwargs.pop("save_plot", this_opts.save_plot)
@@ -877,6 +952,8 @@ def plot_time_difference(
 
     # make local copy of opts that can be modified without changing the original
     this_opts = Opts() if opts is None else opts.__class__(opts)
+    # allow opts to convert as necessary
+    this_opts.match_date_form(time_one, time_two)
     # opts overrides
     this_opts.save_plot = kwargs.pop("save_plot", this_opts.save_plot)
     this_opts.save_path = kwargs.pop("save_path", this_opts.save_path)
@@ -1237,6 +1314,8 @@ def plot_bar_breakdown(
 
     # make local copy of opts that can be modified without changing the original
     this_opts = Opts() if opts is None else opts.__class__(opts)
+    # allow opts to convert as necessary
+    this_opts.match_date_form(time)
     # opts overrides
     this_opts.save_plot = kwargs.pop("save_plot", this_opts.save_plot)
     this_opts.save_path = kwargs.pop("save_path", this_opts.save_path)

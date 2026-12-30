@@ -17,7 +17,7 @@ import unittest
 
 from slog import LogLevel
 
-from dstauffman import HAVE_MPL, HAVE_NUMPY, intersect, is_datetime, np_digitize
+from dstauffman import HAVE_MPL, HAVE_NUMPY, intersect, np_digitize
 from dstauffman.aerospace import Kf, KfInnov
 from dstauffman.plotting.generic import (
     make_categories_plot,
@@ -341,18 +341,10 @@ def plot_quaternion(
     if opts is None:
         opts = Opts()
 
-    # determine if converting units
-    is_date_1 = is_datetime(time_one)
-    is_date_2 = is_datetime(time_two)
-    is_date_o = opts.time_unit in {"numpy", "datetime"}
-
     # make local copy of opts that can be modified without changing the original
-    this_opts = Opts() if opts is None else opts.__class__(opts)
+    this_opts = opts.__class__(opts)
     # allow opts to convert as necessary
-    if is_date_1 or (is_date_2 and not is_date_o):
-        this_opts.convert_dates("numpy", old_form=opts.time_base)
-    elif is_date_o and not is_date_1 and not is_date_2:
-        this_opts.convert_dates("sec", old_form=opts.time_base)
+    this_opts.match_date_form(time_one, time_two)
     # opts overrides
     this_opts.save_plot = kwargs.pop("save_plot", this_opts.save_plot)
     this_opts.save_path = kwargs.pop("save_path", this_opts.save_path)
@@ -548,18 +540,10 @@ def plot_attitude(
     if fields is None:
         fields = {"att": "Attitude Quaternion"}
 
-    # determine if converting units
-    is_date_1 = is_datetime(kf1.time)
-    is_date_2 = is_datetime(kf2.time)
-    is_date_o = opts.time_unit in {"numpy", "datetime"}
-
     # make local copy of opts that can be modified without changing the original
-    this_opts = Opts() if opts is None else opts.__class__(opts)
+    this_opts = opts.__class__(opts)
     # allow opts to convert as necessary
-    if is_date_1 or (is_date_2 and not is_date_o):
-        this_opts.convert_dates("numpy", old_form=opts.time_base)
-    elif is_date_o and not is_date_1 and not is_date_2:
-        this_opts.convert_dates("sec", old_form=opts.time_base)
+    this_opts.match_date_form(kf1.time, kf2.time)
     # opts overrides
     this_opts.save_plot = kwargs.pop("save_plot", this_opts.save_plot)
     this_opts.save_path = kwargs.pop("save_path", this_opts.save_path)
@@ -864,18 +848,10 @@ def plot_position(
     if fields is None:
         fields = {"pos": "Position"}
 
-    # determine if converting units
-    is_date_1 = is_datetime(kf1.time)
-    is_date_2 = is_datetime(kf2.time)
-    is_date_o = opts.time_unit in {"numpy", "datetime"}
-
     # make local copy of opts that can be modified without changing the original
-    this_opts = Opts() if opts is None else opts.__class__(opts)
+    this_opts = opts.__class__(opts)
     # allow opts to convert as necessary
-    if is_date_1 or (is_date_2 and not is_date_o):
-        this_opts.convert_dates("numpy", old_form=opts.time_base)
-    elif is_date_o and not is_date_1 and not is_date_2:
-        this_opts.convert_dates("sec", old_form=opts.time_base)
+    this_opts.match_date_form(kf1.time, kf2.time)
     # opts overrides
     this_opts.save_plot = kwargs.pop("save_plot", this_opts.save_plot)
     this_opts.save_path = kwargs.pop("save_path", this_opts.save_path)
@@ -1107,7 +1083,7 @@ def plot_innovations(
     number_colors: _CM | None,
     **kwargs: Unpack[_KfDiffKwargs],
 ) -> tuple[_Figs, dict[str, _N]]: ...
-def plot_innovations(  # noqa: C901
+def plot_innovations(
     kf1: KfInnov | None = None,
     kf2: KfInnov | None = None,
     *,
@@ -1237,18 +1213,10 @@ def plot_innovations(  # noqa: C901
     second_units = kwargs.pop("second_units", "micro")
     # fmt: on
 
-    # determine if converting units
-    is_date_1 = is_datetime(kf1.time)
-    is_date_2 = is_datetime(kf2.time)
-    is_date_o = opts.time_unit in {"numpy", "datetime"}
-
     # make local copy of opts that can be modified without changing the original
-    this_opts = Opts() if opts is None else opts.__class__(opts)
+    this_opts = opts.__class__(opts)
     # allow opts to convert as necessary
-    if is_date_1 or (is_date_2 and not is_date_o):
-        this_opts.convert_dates("numpy", old_form=opts.time_base)
-    elif is_date_o and not is_date_1 and not is_date_2:
-        this_opts.convert_dates("sec", old_form=opts.time_base)
+    this_opts.match_date_form(kf1.time, kf2.time)
     # opts overrides
     this_opts.save_plot = kwargs.pop("save_plot", this_opts.save_plot)
     this_opts.save_path = kwargs.pop("save_path", this_opts.save_path)
@@ -1876,18 +1844,10 @@ def plot_covariance(
     if groups is None:
         groups = list(range(num_chan))
 
-    # determine if converting units
-    is_date_1 = is_datetime(kf1.time)
-    is_date_2 = is_datetime(kf2.time)
-    is_date_o = opts.time_unit in {"numpy", "datetime"}
-
     # make local copy of opts that can be modified without changing the original
-    this_opts = Opts() if opts is None else opts.__class__(opts)
+    this_opts = opts.__class__(opts)
     # allow opts to convert as necessary
-    if is_date_1 or (is_date_2 and not is_date_o):
-        this_opts.convert_dates("numpy", old_form=opts.time_base)
-    elif is_date_o and not is_date_1 and not is_date_2:
-        this_opts.convert_dates("sec", old_form=opts.time_base)
+    this_opts.match_date_form(kf1.time, kf2.time)
     # opts overrides
     this_opts.save_plot = kwargs.pop("save_plot", this_opts.save_plot)
     this_opts.save_path = kwargs.pop("save_path", this_opts.save_path)

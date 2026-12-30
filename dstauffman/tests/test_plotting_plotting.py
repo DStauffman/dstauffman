@@ -11,6 +11,8 @@ Notes
 from __future__ import annotations
 
 import datetime as dt
+import pathlib
+import tempfile
 from typing import TYPE_CHECKING
 import unittest
 from unittest.mock import Mock, patch
@@ -21,6 +23,7 @@ from dstauffman import get_tests_dir, HAVE_MPL, HAVE_NUMPY, NP_DATETIME_FORM, NP
 import dstauffman.plotting as plot
 
 if HAVE_MPL:
+    import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
 if HAVE_NUMPY:
     import numpy as np
@@ -34,6 +37,7 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
 
     _I = NDArray[np.int_]
+    _D = NDArray[np.datetime64]
     _N = NDArray[np.floating]
 
 
@@ -150,6 +154,49 @@ class Test_plotting_Opts(unittest.TestCase):
         self.assertEqual(opts.rms_xmax, dt.datetime(2020, 6, 1, 0, 0, 10))
         self.assertEqual(opts.disp_xmin, dt.datetime(2020, 6, 1, 0, 0, 5))
         self.assertEqual(opts.disp_xmax, dt.datetime(2020, 6, 1, 0, 2, 30))
+
+    @unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
+    def test_match_date_form(self) -> None:
+        date = np.datetime64("2026-01-01T00:00:05", "ns")
+        dates = np.array([date, date])
+        nums = np.arange(2.0)
+        for limit in (5.0, dt.datetime(2026, 1, 1, 0, 0, 5), date):
+            for times, form, exp in (
+                ((dates,), "numpy", date),
+                ((None, [dates, dates]), "numpy", date),
+                ((nums, None), "sec", 5.0),
+            ):
+                with self.subTest(limit=limit, form=form):
+                    opts = plot.Opts(date_zero=dt.datetime(2026, 1, 1), rms_xmin=limit)
+                    self.assertIs(opts.match_date_form(*times), opts)
+                    self.assertEqual(opts.rms_xmin, exp)
+                    self.assertEqual(opts.time_base, form)
+                    self.assertEqual(opts.time_unit, form)
+                    # limits that aren't set don't change
+                    self.assertEqual(opts.disp_xmin, -inf)
+                    self.assertEqual(opts.disp_xmax, inf)
+
+    @unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
+    def test_match_date_form_converted(self) -> None:
+        for form in ("datetime", "numpy"):
+            with self.subTest(form=form):
+                opts = plot.Opts(date_zero=dt.datetime(2026, 1, 1), rms_xmin=5.0).convert_dates(form)
+                opts.match_date_form(np.arange(2.0))
+                self.assertEqual(opts.rms_xmin, 5.0)
+                self.assertEqual(opts.time_base, "sec")
+                self.assertEqual(opts.time_unit, "sec")
+
+    @unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
+    def test_match_date_form_other_units(self) -> None:
+        opts = plot.Opts(rms_xmin=5.0, time_base="min", time_unit="hr")
+        opts.match_date_form(np.arange(2.0))
+        self.assertEqual((opts.rms_xmin, opts.time_base, opts.time_unit), (5.0, "min", "hr"))
+
+    @unittest.skipIf(not HAVE_NUMPY, "Skipping due to missing numpy dependency.")
+    def test_match_date_form_no_date_zero(self) -> None:
+        opts = plot.Opts(rms_xmin=5.0)
+        with self.assertRaises(ValueError):
+            opts.match_date_form(np.array(["2026-01-01"], dtype="datetime64[ns]"))
 
 
 # %% plotting.suppress_plots and plotting.unsupress_plots
@@ -271,6 +318,22 @@ class Test_plotting_plot_time_history(unittest.TestCase):
         self.assertIsNotNone(self.figs)
         self.assertEqual(len(self.figs), 1)
 
+    def test_dates(self) -> None:
+        dates = np.datetime64("2026-01-01", "ns") + np.arange(100).astype("timedelta64[s]")
+        self.opts.date_zero = dt.datetime(2026, 1, 1)
+        self.opts.disp_xmin = 20.0
+        for name, time, data in (("single", dates, self.col_data), ("list", [dates, dates], list(self.col_data[:2, :]))):
+            with self.subTest(name=name):
+                figs = plot.plot_time_history("Dates", time, data, opts=self.opts)
+                xmin = mdates.num2date(figs[0].axes[0].get_xlim()[0]).replace(tzinfo=None)
+                plot.close_all(figs)
+                self.assertEqual(xmin, dt.datetime(2026, 1, 1, 0, 0, 20))
+
+    def test_dates_without_opts(self) -> None:
+        dates = np.datetime64("2026-01-01", "ns") + np.arange(100).astype("timedelta64[s]")
+        self.figs = plot.plot_time_history("Dates", dates, self.col_data)
+        self.assertEqual(len(self.figs), 1)
+
     def test_1d(self) -> None:
         self.figs = plot.plot_time_history("Line", np.arange(5), np.arange(5.0))
         self.assertIsNotNone(self.figs)
@@ -316,13 +379,128 @@ class Test_plotting_plot_time_history(unittest.TestCase):
 
 
 # %% plotting.plot_time_difference
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_plot_time_difference(unittest.TestCase):
     r"""
     Tests the plotting.plot_time_difference function with the following cases:
-        TBD
+        Nominal
+        Return errors
+        Only one set of data
+        Separate plots
+        RMS limits
+        Dates
+        No data
+        Ignore all zeros
+        Overriding opts
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.time_one = np.arange(11.0)
+        self.time_two = np.arange(2.0, 13.0)
+        self.data_one = np.vstack((np.sin(self.time_one), np.cos(self.time_one)))
+        self.data_two = np.vstack((np.sin(self.time_two), np.cos(self.time_two))) + np.array([[0.5], [-0.25]])
+        self.opts = plot.Opts()
+        self.opts.show_plot = False
+        self.figs: list[Figure] = []
+
+    def _get_err(self, time_one: _N | _D, time_two: _N | _D, data_two: _N | None = None) -> dict[str, _N]:
+        data_two = self.data_two if data_two is None else data_two
+        figs, err = plot.plot_time_difference(  # type: ignore[call-overload]
+            "Test", time_one, self.data_one, time_two, data_two, opts=self.opts, return_err=True
+        )
+        self.figs += figs
+        self.assertEqual(len(figs), 1)
+        return err  # type: ignore[no-any-return]
+
+    def test_nominal(self) -> None:
+        self.figs += plot.plot_time_difference(  # type: ignore[call-overload]
+            "Test", self.time_one, self.data_one, self.time_two, self.data_two, opts=self.opts, units="m"
+        )
+        self.assertEqual(len(self.figs), 1)
+        self.assertEqual([ax.get_ylabel() for ax in self.figs[0].axes], ["Test [m]", "Test [m]"])
+
+    def test_errors(self) -> None:
+        err = self._get_err(self.time_one, self.time_two)
+        np.testing.assert_allclose(err["diff"], [0.5, 0.25])
+
+    def test_one_set(self) -> None:
+        self.figs += plot.plot_time_difference("Test", self.time_one, self.data_one, None, None, opts=self.opts)  # type: ignore[call-overload]
+        self.assertEqual(len(self.figs), 1)
+        self.assertEqual(len(self.figs[0].axes), 1)
+
+    def test_separate_plots(self) -> None:
+        self.opts.sub_plots = False
+        self.figs += plot.plot_time_difference(  # type: ignore[call-overload]
+            "Test", self.time_one, self.data_one, self.time_two, self.data_two, opts=self.opts
+        )
+        self.assertEqual(len(self.figs), 2)
+
+    def test_rms_limits(self) -> None:
+        # use an error that grows with time, and then limit the RMS to a single point
+        data_two = np.vstack((np.sin(self.time_two), np.cos(self.time_two))) + self.time_two
+        self.opts.rms_xmin = 5.0
+        self.opts.rms_xmax = 5.0
+        err = self._get_err(self.time_one, self.time_two, data_two)
+        np.testing.assert_allclose(err["diff"], [5.0, 5.0])
+
+    def test_dates(self) -> None:
+        # the limits in seconds, as each type of date, or already converted, must have the same results as only using seconds
+        date_zero = dt.datetime(2026, 1, 1)
+        dates_one, dates_two = (
+            np.datetime64(date_zero, "ns") + (10**9 * x).astype("timedelta64[ns]") for x in (self.time_one, self.time_two)
+        )
+        data_two = self.data_two + self.time_two
+        limits: dict[str, float | dt.datetime | np.datetime64] = {
+            "seconds": 5.0,
+            "datetime": dt.datetime(2026, 1, 1, 0, 0, 5),
+            "numpy": np.datetime64("2026-01-01T00:00:05", "ns"),
+        }
+        self.opts.date_zero = date_zero
+        self.opts.rms_xmin = 5.0
+        exp = self._get_err(self.time_one, self.time_two, data_two)
+        for name, limit in limits.items():
+            with self.subTest(limit=name):
+                self.opts.rms_xmin = limit
+                err = self._get_err(dates_one, dates_two, data_two)
+                np.testing.assert_allclose(err["diff"], exp["diff"])
+                # the original options are not modified
+                self.assertEqual(self.opts.rms_xmin, limit)
+                self.assertEqual(self.opts.time_base, "sec")
+        self.opts.rms_xmin = 5.0
+        self.opts.convert_dates("numpy")
+        for name, time_one, time_two in (("dates", dates_one, dates_two), ("seconds", self.time_one, self.time_two)):
+            with self.subTest(converted=name):
+                np.testing.assert_allclose(self._get_err(time_one, time_two, data_two)["diff"], exp["diff"])
+
+    @patch("dstauffman.plotting.plotting.logger")
+    def test_no_data(self, mock_logger: Mock) -> None:
+        self.assertEqual(plot.plot_time_difference("Test", self.time_one, None, self.time_two, None), [])  # type: ignore[call-overload]
+        mock_logger.log.assert_called_once_with(LogLevel.L5, " %s plot skipped due to missing data.", "Test")
+        out = plot.plot_time_difference("Test", self.time_one, None, self.time_two, None, return_err=True)  # type: ignore[call-overload]
+        self.assertEqual(out, ([], {}))
+
+    def test_ignore_zeros(self) -> None:
+        zeros = np.zeros((2, 11))
+        out = plot.plot_time_difference("Test", self.time_one, zeros, self.time_two, zeros, ignore_empties=True)  # type: ignore[call-overload]
+        self.assertEqual(out, [])
+
+    def test_overrides(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            self.figs += plot.plot_time_difference(  # type: ignore[call-overload]
+                "Test",
+                self.time_one,
+                self.data_one,
+                self.time_two,
+                self.data_two,
+                opts=self.opts,
+                save_plot=True,
+                save_path=pathlib.Path(folder),
+            )
+            self.assertEqual([x.name for x in pathlib.Path(folder).iterdir()], ["Test.png"])
+        self.assertFalse(self.opts.save_plot)
+
+    def tearDown(self) -> None:
+        plot.close_all(self.figs)
 
 
 # %% plotting.plot_correlation_matrix
@@ -550,6 +728,12 @@ class Test_plotting_plot_bar_breakdown(unittest.TestCase):
             self.description, self.time, self.data.T.copy(), opts=self.opts, elements=self.elements, data_as_rows=False
         )
         self.assertIsNotNone(self.figs)
+        self.assertEqual(len(self.figs), 1)
+
+    def test_dates(self) -> None:
+        dates = np.datetime64("2026-01-01", "ns") + np.arange(self.data.shape[1]).astype("timedelta64[s]")
+        opts = plot.Opts(show_plot=False, date_zero=dt.datetime(2026, 1, 1), rms_xmin=2.0)
+        self.figs = plot.plot_bar_breakdown("Dates", dates, self.data, opts=opts)
         self.assertEqual(len(self.figs), 1)
 
     def tearDown(self) -> None:

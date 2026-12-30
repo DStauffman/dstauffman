@@ -130,23 +130,154 @@ class Test_minimize_names(unittest.TestCase):
 
 
 # %% plotting.plot_quaternion
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_plot_quaternion(unittest.TestCase):
     r"""
     Tests the plotting.plot_quaternion function with the following cases:
-        TBD
+        Comparison
+        Only one quaternion
+        Total angle only
+        Dates
+        Overriding opts
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.time = np.arange(20.0)
+        self.quat1 = qrot(3, 0.01 * self.time)
+        self.quat2 = qrot(3, 0.01 * self.time + 50e-6)
+        self.opts = plot.Opts()
+        self.opts.show_plot = False
+        self.figs: list[Figure] = []
+
+    def test_comparison(self) -> None:
+        with patch("dstauffman.plotting.aerospace.logger") as mock_logger:
+            figs, err = plot.plot_quaternion(  # type: ignore[call-overload]
+                "Attitude", self.time, self.time, self.quat1, self.quat2, opts=self.opts, return_err=True
+            )
+        self.figs += figs
+        self.assertEqual([plot.get_figure_title(fig) for fig in figs], ["Attitude"])
+        np.testing.assert_allclose(np.abs(err["diff"]), [0.0, 0.0, 50e-6], atol=1e-12)
+        np.testing.assert_allclose(err["mag"], 50e-6, rtol=1e-6)
+        mock_logger.log.assert_any_call(LogLevel.L4, "Plotting %s plots ...", "Attitude")
+        mock_logger.log.assert_called_with(LogLevel.L4, "... done.")
+
+    def test_only_one(self) -> None:
+        for args in ((self.time, None, self.quat1, None), (None, self.time, None, self.quat1)):
+            with self.subTest(first=args[0] is not None):
+                figs = plot.plot_quaternion("Attitude", *args, opts=self.opts, second_units=None)  # type: ignore[call-overload]
+                self.figs += figs
+                self.assertEqual(len(figs), 1)
+                self.assertEqual(len(figs[0].axes), 1)
+                np.testing.assert_array_equal(figs[0].axes[0].lines[2].get_ydata(), self.quat1[2, :])
+
+    def test_magnitude(self) -> None:
+        num_lines = []
+        for plot_components in (True, False):
+            self.opts.quat_comp = plot_components
+            figs = plot.plot_quaternion("Attitude", self.time, self.time, self.quat1, self.quat2, opts=self.opts)  # type: ignore[call-overload]
+            self.figs += figs
+            num_lines.append(len(figs[0].axes[1].lines))
+        self.assertGreater(num_lines[0], num_lines[1])
+
+    def test_dates(self) -> None:
+        dates = np.datetime64("2026-01-01", "ns") + self.time.astype("timedelta64[s]")
+        self.opts.date_zero = dt.datetime(2026, 1, 1)
+        self.opts.rms_xmin = 5.0
+        # use an angle that is too big before the start of the RMS
+        self.quat2[:, 0] = qrot(3, 1.0)
+        for time in (self.time, dates):
+            with self.subTest(dtype=time.dtype):
+                figs, err = plot.plot_quaternion(  # type: ignore[call-overload]
+                    "Attitude", time, time, self.quat1, self.quat2, opts=self.opts, return_err=True
+                )
+                self.figs += figs
+                np.testing.assert_allclose(err["mag"], 50e-6, rtol=1e-6)
+
+    def test_overrides(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            kwargs = {"save_plot": True, "save_path": pathlib.Path(folder)}
+            self.figs += plot.plot_quaternion("Attitude", self.time, None, self.quat1, None, opts=self.opts, **kwargs)  # type: ignore[call-overload]
+            self.assertEqual([x.name for x in pathlib.Path(folder).iterdir()], ["Attitude.png"])
+        self.assertFalse(self.opts.save_plot)
+
+    def tearDown(self) -> None:
+        plot.close_all(self.figs)
 
 
 # %% plotting.plot_attitude
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_plot_attitude(unittest.TestCase):
     r"""
     Tests the plotting.plot_attitude function with the following cases:
-        TBD
+        Single filter
+        Comparison
+        Multiple fields
+        Dates
+        No data
+        Truth
     """
 
-    pass  # TODO: write this
+    class _KfAtt2(Kf):
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(**kwargs)
+            self.att2: NDArray[np.floating] | None = None
+
+    def setUp(self) -> None:
+        self.time = np.arange(20.0)
+        self.kf1 = self._KfAtt2(name="KF1")
+        self.kf1.time = self.time
+        self.kf1.att = qrot(3, 0.01 * self.time)
+        self.kf1.att2 = qrot(1, 0.02 * self.time)
+        self.kf2 = Kf(name="KF2")
+        self.kf2.time = self.time
+        self.kf2.att = qrot(3, 0.01 * self.time + 50e-6)
+        self.opts = plot.Opts()
+        self.opts.show_plot = False
+        self.figs: list[Figure] = []
+
+    def _get_titles(self) -> list[str]:
+        return [plot.get_figure_title(fig) for fig in self.figs]
+
+    def test_single(self) -> None:
+        self.figs += plot.plot_attitude(self.kf1, opts=self.opts, second_units=None)  # type: ignore[call-overload]
+        self.assertEqual(self._get_titles(), ["Attitude Quaternion"])
+        self.assertEqual(len(self.figs[0].axes), 1)
+        self.assertIn("KF1", str(self.figs[0].axes[0].lines[0].get_label()))
+
+    def test_comparison(self) -> None:
+        figs, err = plot.plot_attitude(self.kf1, self.kf2, opts=self.opts, return_err=True)  # type: ignore[call-overload]
+        self.figs += figs
+        self.assertEqual(len(figs), 1)
+        np.testing.assert_allclose(err["att"]["mag"], 50e-6, rtol=1e-6)
+
+    def test_fields(self) -> None:
+        fields = {"att": "Body Attitude", "att2": "Sensor Attitude"}
+        figs, err = plot.plot_attitude(self.kf1, opts=self.opts, fields=fields, return_err=True)  # type: ignore[call-overload]
+        self.figs += figs
+        self.assertEqual(self._get_titles(), ["Body Attitude", "Sensor Attitude"])
+        self.assertEqual(list(err), ["att", "att2"])
+
+    def test_dates(self) -> None:
+        dates = np.datetime64("2026-01-01", "ns") + self.time.astype("timedelta64[s]")
+        self.kf1.time = dates
+        self.kf2.time = dates
+        self.opts.date_zero = dt.datetime(2026, 1, 1)
+        self.opts.rms_xmin = 5.0
+        # use an angle that is too big before the start of the RMS
+        self.kf2.att[:, 0] = qrot(3, 1.0)  # type: ignore[index]
+        figs, err = plot.plot_attitude(self.kf1, self.kf2, opts=self.opts, return_err=True)  # type: ignore[call-overload]
+        self.figs += figs
+        np.testing.assert_allclose(err["att"]["mag"], 50e-6, rtol=1e-6)
+
+    def test_no_data(self) -> None:
+        self.assertEqual(plot.plot_attitude(opts=self.opts), [])  # type: ignore[call-overload]
+
+    def test_truth(self) -> None:
+        with self.assertRaises(NotImplementedError):
+            plot.plot_attitude(self.kf1, truth=self.kf2, opts=self.opts)  # type: ignore[call-overload]
+
+    def tearDown(self) -> None:
+        plot.close_all(self.figs)
 
 
 # %% plotting.plot_los
@@ -388,6 +519,19 @@ class Test_plotting_plot_innovations(unittest.TestCase):
                 figs = plot.plot_innovations(**{name: kf}, opts=self.opts, plot_by_number=True)  # type: ignore[call-overload]
                 self.figs += figs
                 self.assertEqual(sum("by Quad" in plot.get_figure_title(fig) for fig in figs), 2)
+
+    def test_dates(self) -> None:
+        # the limits can already be dates, even when the time units haven't been converted
+        dates = np.datetime64("2026-01-01", "ns") + np.arange(20).astype("timedelta64[s]")
+        self.kf1.time = self.kf2.time = dates
+        self.kf2.innov[:, :5] += 100.0  # type: ignore[index]
+        self.opts.date_zero = dt.datetime(2026, 1, 1)
+        for limit in (5.0, dt.datetime(2026, 1, 1, 0, 0, 5), np.datetime64("2026-01-01T00:00:05", "ns")):
+            with self.subTest(limit=limit):
+                self.opts.rms_xmin = limit
+                figs, err = plot.plot_innovations(self.kf1, self.kf2, opts=self.opts, return_err=True)  # type: ignore[call-overload]
+                self.figs += figs
+                np.testing.assert_allclose(err["innov"]["diff"], [0.25, 0.25])
 
     def test_no_data(self) -> None:
         self.assertEqual(plot.plot_innovations(opts=self.opts), [])  # type: ignore[call-overload]
