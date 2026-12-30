@@ -10,7 +10,10 @@ Notes
 # %% Imports
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import datetime as dt
+import pathlib
+import tempfile
+from typing import Any, TYPE_CHECKING
 import unittest
 from unittest.mock import patch
 import warnings
@@ -18,16 +21,44 @@ import warnings
 from slog import LogLevel
 
 from dstauffman import HAVE_MPL, HAVE_NUMPY
-from dstauffman.aerospace import Kf, qrot
+from dstauffman.aerospace import Kf, KfInnov, qrot
 import dstauffman.plotting as plot
 
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
+    from numpy.typing import NDArray
 
 if HAVE_MPL:
     import matplotlib.pyplot as plt
 if HAVE_NUMPY:
     import numpy as np
+
+
+# %% Setup for testing
+def _get_kf(name: str, active: NDArray[np.int_]) -> Kf:
+    r"""Build a filter output, where the covariance for each state is one more than the state number."""
+    time = np.arange(20.0)
+    kf = Kf(name=name, num_points=time.size, num_states=active.size, active_states=active)
+    kf.time = time
+    kf.pos = 1000.0 * np.vstack((np.cos(time), np.sin(time), time))
+    kf.vel = np.vstack((-np.sin(time), np.cos(time), np.ones(time.size)))
+    kf.covar[:] = active[:, np.newaxis] + 1.0  # type: ignore[index]
+    return kf
+
+
+def _get_innov(name: str) -> KfInnov:
+    r"""Build a set of innovations with two axes."""
+    time = np.arange(20.0)
+    kf = KfInnov(name=name, units="m", num_innovs=time.size, num_axes=2)
+    kf.time = time
+    kf.innov = np.vstack((np.cos(time), np.sin(time)))
+    kf.norm = 1.5 * kf.innov
+    return kf
+
+
+def _get_ylabels(figs: list[Figure]) -> list[list[str]]:
+    r"""Get the Y label from every axis of each figure."""
+    return [[ax.get_ylabel() for ax in fig.axes] for fig in figs]
 
 
 # %% plotting.minimize_names
@@ -173,63 +204,381 @@ class Test_plotting_plot_los(unittest.TestCase):
 
 
 # %% plotting.plot_position
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_plot_position(unittest.TestCase):
     r"""
     Tests the plotting.plot_position function with the following cases:
-        TBD
+        Single filter
+        Comparison
+        Position and velocity together
+        Given units
+        Dates
+        No data
+        Truth
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.kf1 = _get_kf("KF1", np.arange(3))
+        self.kf2 = _get_kf("KF2", np.arange(3))
+        self.kf2.pos = self.kf1.pos + np.array([[3.0], [0.0], [-4.0]])
+        self.opts = plot.Opts()
+        self.opts.show_plot = False
+        self.figs: list[Figure] = []
+
+    def test_single(self) -> None:
+        self.figs += plot.plot_position(self.kf1, opts=self.opts)  # type: ignore[call-overload]
+        self.assertEqual(_get_ylabels(self.figs), [["Position [m]", "Position [km]"]])
+        np.testing.assert_array_equal(self.figs[0].axes[0].lines[0].get_ydata(), self.kf1.pos[0, :])  # type: ignore[index]
+
+    def test_comparison(self) -> None:
+        figs, err = plot.plot_position(self.kf1, self.kf2, opts=self.opts, return_err=True)  # type: ignore[call-overload]
+        self.figs += figs
+        self.assertEqual(len(figs), 1)
+        np.testing.assert_allclose(err["pos"]["diff"], [3.0, 0.0, 4.0], atol=1e-12)
+
+    def test_units_by_field(self) -> None:
+        for fields in ({"pos": "Position", "vel": "Velocity"}, {"vel": "Velocity", "pos": "Position"}):
+            with self.subTest(fields=fields):
+                figs = plot.plot_position(self.kf1, opts=self.opts, fields=fields)  # type: ignore[call-overload]
+                self.figs += figs
+                exp = {"pos": ["Position [m]", "Position [km]"], "vel": ["Velocity [m/s]", "Velocity [km/s]"]}
+                self.assertEqual(_get_ylabels(figs), [exp[field] for field in fields])
+
+    def test_given_units(self) -> None:
+        self.figs += plot.plot_position(self.kf1, opts=self.opts, units="ft", second_units=None)  # type: ignore[call-overload]
+        self.assertEqual(_get_ylabels(self.figs), [["Position [ft]"]])
+
+    def test_dates(self) -> None:
+        self.kf1.time = np.datetime64("2026-01-01", "ns") + 10**9 * np.arange(20).astype("timedelta64[ns]")
+        self.opts.date_zero = dt.datetime(2026, 1, 1)
+        self.opts.rms_xmin = 5.0
+        self.figs += plot.plot_position(self.kf1, opts=self.opts)  # type: ignore[call-overload]
+        self.assertEqual(len(self.figs), 1)
+        # the original options are not modified
+        self.assertEqual(self.opts.rms_xmin, 5.0)
+
+    def test_no_data(self) -> None:
+        self.assertEqual(plot.plot_position(opts=self.opts), [])  # type: ignore[call-overload]
+
+    def test_truth(self) -> None:
+        with self.assertRaises(NotImplementedError):
+            plot.plot_position(self.kf1, truth=self.kf2, opts=self.opts)  # type: ignore[call-overload]
+
+    def tearDown(self) -> None:
+        plot.close_all(self.figs)
 
 
 # %% plotting.plot_velocity
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_plot_velocity(unittest.TestCase):
     r"""
     Tests the plotting.plot_velocity function with the following cases:
-        TBD
+        Single filter
+        Comparison
+        Truth
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.kf1 = _get_kf("KF1", np.arange(3))
+        self.kf2 = _get_kf("KF2", np.arange(3))
+        self.kf2.vel = self.kf1.vel + 0.5  # type: ignore[assignment, operator]
+        self.opts = plot.Opts()
+        self.opts.show_plot = False
+        self.figs: list[Figure] = []
+
+    def test_single(self) -> None:
+        self.figs += plot.plot_velocity(self.kf1, opts=self.opts)  # type: ignore[call-overload]
+        self.assertEqual(_get_ylabels(self.figs), [["Velocity [m/s]", "Velocity [km/s]"]])
+        np.testing.assert_array_equal(self.figs[0].axes[0].lines[0].get_ydata(), self.kf1.vel[0, :])  # type: ignore[index]
+
+    def test_comparison(self) -> None:
+        figs, err = plot.plot_velocity(self.kf1, self.kf2, opts=self.opts, return_err=True)  # type: ignore[call-overload]
+        self.figs += figs
+        np.testing.assert_allclose(err["vel"]["diff"], [0.5, 0.5, 0.5])
+
+    def test_truth(self) -> None:
+        with self.assertRaises(NotImplementedError):
+            plot.plot_velocity(self.kf1, truth=self.kf2, opts=self.opts)  # type: ignore[call-overload]
+
+    def tearDown(self) -> None:
+        plot.close_all(self.figs)
 
 
 # %% plotting.plot_innovations
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_plot_innovations(unittest.TestCase):
     r"""
     Tests the plotting.plot_innovations function with the following cases:
-        TBD
+        Single filter
+        Only in second filter
+        Comparison
+        Normalized field first
+        Subset of points
+        By status
+        By number
+        No data
     """
 
-    pass  # TODO: write this
+    class _KfQuad(KfInnov):
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(**kwargs)
+            self.quad: NDArray[np.int_] | None = None
+
+    def setUp(self) -> None:
+        self.kf1 = _get_innov("GPS")
+        self.kf2 = _get_innov("GPS2")
+        self.kf2.innov += 0.25  # type: ignore[assignment, operator]
+        self.opts = plot.Opts()
+        self.opts.show_plot = False
+        self.figs: list[Figure] = []
+
+    def test_single(self) -> None:
+        self.figs += plot.plot_innovations(self.kf1, opts=self.opts)  # type: ignore[call-overload]
+        exp = [["GPS - Innovations [m]", "GPS - Innovations [µm]"], ["GPS - Normalized Innovations [σ]"]]  # noqa: RUF001
+        self.assertEqual(_get_ylabels(self.figs), exp)
+
+    def test_only_second(self) -> None:
+        self.figs += plot.plot_innovations(kf2=self.kf2, opts=self.opts)  # type: ignore[call-overload]
+        exp = [["GPS2 - Innovations [m]", "GPS2 - Innovations [µm]"], ["GPS2 - Normalized Innovations [σ]"]]  # noqa: RUF001
+        self.assertEqual(_get_ylabels(self.figs), exp)
+
+    def test_comparison(self) -> None:
+        figs, err = plot.plot_innovations(self.kf1, self.kf2, opts=self.opts, return_err=True)  # type: ignore[call-overload]
+        self.figs += figs
+        self.assertEqual(len(figs), 2)
+        np.testing.assert_allclose(err["innov"]["diff"], [0.25, 0.25])
+        np.testing.assert_allclose(err["norm"]["diff"], [0.0, 0.0])
+
+    def test_normalized_first(self) -> None:
+        fields = {"norm": "Normalized Innovations", "innov": "Innovations"}
+        self.figs += plot.plot_innovations(self.kf1, opts=self.opts, fields=fields, second_units=None)  # type: ignore[call-overload]
+        exp = [["GPS - Normalized Innovations [σ]"], ["GPS - Innovations [m]"]]  # noqa: RUF001
+        self.assertEqual(_get_ylabels(self.figs), exp)
+
+    def test_subset(self) -> None:
+        show = np.arange(20) >= 8
+        for kwargs in ({"kf1": self.kf1, "show_one": show}, {"kf2": self.kf2, "show_two": show}):
+            with self.subTest(names=list(kwargs)):
+                figs = plot.plot_innovations(**kwargs, opts=self.opts)  # type: ignore[call-overload]
+                self.figs += figs
+                for fig in figs:
+                    np.testing.assert_array_equal(fig.axes[0].lines[0].get_xdata(), np.arange(8.0, 20.0))
+
+    def test_by_status(self) -> None:
+        for kf in (self.kf1, self.kf2):
+            kf.status = np.ones(20, dtype=int)
+            kf.status[5:8] = 0
+        cat_names = {0: "Rejected", 1: "Accepted"}
+        self.figs += plot.plot_innovations(self.kf1, self.kf2, opts=self.opts, plot_by_status=True, cat_names=cat_names)  # type: ignore[call-overload]
+        titles = [plot.get_figure_title(fig) for fig in self.figs]
+        self.assertEqual(len(titles), 6)
+        self.assertEqual(sum("Innovations by Category" in title for title in titles), 4)
+
+    def test_by_number(self) -> None:
+        kf = self._KfQuad(name="GPS", units="m", num_innovs=20, num_axes=2)
+        kf.time, kf.innov, kf.norm = self.kf1.time, self.kf1.innov, self.kf1.norm
+        for name in ("kf1", "kf2"):
+            with self.subTest(name=name):
+                # nothing extra without the numbers
+                kf.quad = None
+                figs = plot.plot_innovations(**{name: kf}, opts=self.opts, plot_by_number=True)  # type: ignore[call-overload]
+                self.figs += figs
+                self.assertEqual(len(figs), 2)
+                kf.quad = np.arange(20) % 4
+                figs = plot.plot_innovations(**{name: kf}, opts=self.opts, plot_by_number=True)  # type: ignore[call-overload]
+                self.figs += figs
+                self.assertEqual(sum("by Quad" in plot.get_figure_title(fig) for fig in figs), 2)
+
+    def test_no_data(self) -> None:
+        self.assertEqual(plot.plot_innovations(opts=self.opts), [])  # type: ignore[call-overload]
+
+    def tearDown(self) -> None:
+        plot.close_all(self.figs)
 
 
 # %% plotting.plot_innov_fplocs
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_plot_innov_fplocs(unittest.TestCase):
     r"""
     Tests the plotting.plot_innov_fplocs function with the following cases:
-        TBD
+        All points
+        Mask
+        Time bounds
+        Mask and time bounds
+        No data
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.kf1 = _get_innov("Tracker")
+        self.kf1.fploc = np.vstack((np.linspace(-1.0, 1.0, 20), np.linspace(0.0, 0.5, 20)))
+        self.opts = plot.Opts()
+        self.opts.show_plot = False
+        self.figs: list[Figure] = []
+
+    def _check(self, exp: NDArray[np.bool_], **kwargs: Any) -> None:
+        with patch("dstauffman.plotting.aerospace.make_connected_sets", wraps=plot.make_connected_sets) as mocker:
+            figs = plot.plot_innov_fplocs(self.kf1, opts=self.opts, **kwargs)
+        self.figs += figs
+        self.assertEqual(len(figs), 1)
+        self.assertEqual(mocker.call_args.args[0], "Tracker - Focal Plane Sightings")
+        np.testing.assert_array_equal(mocker.call_args.args[1], self.kf1.fploc[:, exp])  # type: ignore[index]
+        np.testing.assert_array_equal(mocker.call_args.args[2], self.kf1.innov[:, exp])  # type: ignore[index]
+
+    def test_nominal(self) -> None:
+        self._check(np.ones(20, dtype=bool))
+
+    def test_mask(self) -> None:
+        mask = np.arange(20) % 2 == 0
+        self._check(mask, mask=mask)
+
+    def test_bounds(self) -> None:
+        time = np.arange(20)
+        self._check((time >= 3) & (time <= 9), t_bounds=(3.0, 9.0))
+
+    def test_mask_and_bounds(self) -> None:
+        time = np.arange(20)
+        self._check((time >= 5) & (time <= 9), t_bounds=(3.0, 9.0), mask=time >= 5)
+
+    def test_no_data(self) -> None:
+        self.kf1.fploc = None
+        self.assertEqual(plot.plot_innov_fplocs(self.kf1, opts=self.opts), [])
+        self.assertEqual(plot.plot_innov_fplocs(None, opts=self.opts), [])
+
+    def tearDown(self) -> None:
+        plot.close_all(self.figs)
 
 
 # %% plotting.plot_innov_hist
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_plot_innov_hist(unittest.TestCase):
     r"""
     Tests the plotting.plot_innov_hist function with the following cases:
-        TBD
+        Nominal
+        Named channels
+        Single axis
+        Saving
+        Without normalized innovations
+        No data
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.kf1 = _get_innov("GPS")
+        self.bins = np.array([-2.0, -1.0, 0.0, 1.0, 2.0])
+        self.opts = plot.Opts()
+        self.opts.show_plot = False
+        self.figs: list[Figure] = []
+
+    def _get_titles(self) -> list[str]:
+        return [plot.get_figure_title(fig) for fig in self.figs]
+
+    def test_nominal(self) -> None:
+        self.figs += plot.plot_innov_hist(self.kf1, self.bins, opts=self.opts)
+        exp = [f"GPS - {x} Histogram - Channel {i}" for x in ("Innovations", "Normalized Innovations") for i in (1, 2)]
+        self.assertEqual(self._get_titles(), exp)
+
+    def test_named_channels(self) -> None:
+        self.kf1.chan = ["East", "North"]
+        self.figs += plot.plot_innov_hist(self.kf1, self.bins, opts=self.opts, fields={"innov": "Innovations"})
+        self.assertEqual(self._get_titles(), ["GPS - Innovations Histogram - East", "GPS - Innovations Histogram - North"])
+
+    def test_single_axis(self) -> None:
+        self.kf1.innov = self.kf1.innov[:1, :]  # type: ignore[index]
+        self.figs += plot.plot_innov_hist(self.kf1, self.bins, opts=self.opts, fields={"innov": "Innovations"})
+        self.assertEqual(self._get_titles(), ["GPS - Innovations Histogram"])
+
+    def test_saving(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            self.opts.save_plot = True
+            self.opts.save_path = pathlib.Path(folder)
+            self.figs += plot.plot_innov_hist(self.kf1, self.bins, opts=self.opts)
+            self.assertEqual(len(self.figs), 4)
+            self.assertEqual(len(list(pathlib.Path(folder).glob("*.png"))), 4)
+
+    def test_no_norm(self) -> None:
+        self.kf1.norm = None
+        self.figs += plot.plot_innov_hist(self.kf1, self.bins, opts=self.opts)
+        self.assertEqual(len(self.figs), 2)
+
+    def test_no_data(self) -> None:
+        self.assertEqual(plot.plot_innov_hist(KfInnov(), self.bins, opts=self.opts), [])
+
+    def tearDown(self) -> None:
+        plot.close_all(self.figs)
 
 
 # %% plotting.plot_covariance
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_plot_covariance(unittest.TestCase):
     r"""
     Tests the plotting.plot_covariance function with the following cases:
-        TBD
+        Single filter
+        Groups with different units
+        Filters with different states
+        States that skip a number
+        Names for the active states or every state
+        No active states given
+        No data
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.kf1 = _get_kf("KF1", np.array([0, 1, 2]))
+        self.kf2 = _get_kf("KF2", np.array([0, 1, 3]))
+        self.opts = plot.Opts()
+        self.opts.show_plot = False
+        self.figs: list[Figure] = []
+
+    def _get_titles(self) -> list[str]:
+        return [plot.get_figure_title(fig) for fig in self.figs]
+
+    def test_single(self) -> None:
+        self.figs += plot.plot_covariance(self.kf1, opts=self.opts)  # type: ignore[call-overload]
+        self.assertEqual(len(self.figs), 3)
+        for ix, fig in enumerate(self.figs):
+            np.testing.assert_array_equal(fig.axes[0].lines[0].get_ydata(), self.kf1.covar[ix, :])  # type: ignore[index]
+
+    def test_groups(self) -> None:
+        units = {"units": ["rad", "m"], "second_units": ["micro", "milli"]}
+        self.figs += plot.plot_covariance(self.kf1, opts=self.opts, groups=[(0, 1), (2,)], **units)  # type: ignore[call-overload]
+        exp = [["Covariance [rad]", "Covariance [µrad]"], ["Covariance [m]", "Covariance [mm]"]]
+        self.assertEqual(_get_ylabels(self.figs), exp)
+
+    def test_different_states(self) -> None:
+        groups = [(0, 1), (2, 3)]
+        figs, err = plot.plot_covariance(self.kf1, self.kf2, opts=self.opts, groups=groups, return_err=True)  # type: ignore[call-overload]
+        self.figs += figs
+        self.assertEqual(len(figs), 2)
+        np.testing.assert_allclose(err["covar"]["Group 1"]["diff"], [0.0, 0.0])
+        # state 2 is only in the first filter, and state 3 is only in the second
+        np.testing.assert_allclose(err["covar"]["Group 2"]["one"], [3.0, np.nan])
+        np.testing.assert_allclose(err["covar"]["Group 2"]["two"], [np.nan, 4.0])
+
+    def test_skipped_state(self) -> None:
+        self.kf2.chan = ["a", "b", "d"]
+        self.figs += plot.plot_covariance(self.kf2, opts=self.opts)  # type: ignore[call-overload]
+        self.assertEqual(self._get_titles(), [f"Covariance for State {name}" for name in ("a", "b", "d")])
+
+    def test_names_for_every_state(self) -> None:
+        self.kf2.chan = ["a", "b", "c", "d"]
+        self.figs += plot.plot_covariance(self.kf2, opts=self.opts)  # type: ignore[call-overload]
+        self.assertEqual(self._get_titles(), [f"Covariance for State {name}" for name in ("a", "b", "d")])
+
+    def test_names_from_both(self) -> None:
+        self.kf1.chan = ["a", "b", "c"]
+        self.kf2.chan = ["not", "used", "d"]
+        self.figs += plot.plot_covariance(self.kf1, self.kf2, opts=self.opts)  # type: ignore[call-overload]
+        self.assertEqual(self._get_titles(), [f"Covariance for State {name}" for name in ("a", "b", "c", "d")])
+
+    def test_no_active(self) -> None:
+        self.kf1.active = None
+        self.kf1.chan = None
+        self.figs += plot.plot_covariance(self.kf1, opts=self.opts)  # type: ignore[call-overload]
+        self.assertEqual(self._get_titles(), [f"Covariance for State Channel {i}" for i in range(3)])
+
+    def test_no_data(self) -> None:
+        self.assertEqual(plot.plot_covariance(opts=self.opts), [])  # type: ignore[call-overload]
+
+    def tearDown(self) -> None:
+        plot.close_all(self.figs)
 
 
 # %% plotting.plot_states
@@ -253,6 +602,11 @@ class Test_plotting_plot_states(unittest.TestCase):
         self.opts = plot.Opts()
         self.opts.show_plot = False
         self.figs: list[Figure] = []
+
+    def test_skipped_state(self) -> None:
+        self.gnd2.chan = [f"Name {i}" for i in self.gnd2.active]  # type: ignore[union-attr]
+        self.figs += plot.plot_states(self.gnd2, opts=self.opts)  # type: ignore[call-overload]
+        self.assertEqual(plot.get_figure_title(self.figs[-1]), "State Estimates for State Name 8")
 
     def test_single(self) -> None:
         with patch("dstauffman.plotting.aerospace.logger") as mock_logger:

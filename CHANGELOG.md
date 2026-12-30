@@ -45,6 +45,10 @@
 * Fixed `round_np_datetime` when the time delta is an odd number, where it could round up too early, skip a step or raise an error, and to pass NaTs through to the output. This also fixes NaTs in `floor_np_datetime`.
 * Fixed `round_time` to use the units of `t_round` for numeric times, instead of assuming it was in nanoseconds.
 * Fixed `convert_num_dt_to_np` to work with floats and arrays, as documented. Previously it only worked with a single integer.
+* Fixed `plot_innovations` to use the units from the second filter when it is the only one, and to only use sigma for the normalized innovations.
+* Fixed `plot_covariance` and `plot_states` when the active states skip a number or are not given, instead of raising an error.
+* Fixed `plot_innov_hist` to include the axis in the title, so that saving the plots doesn't overwrite any of them, and to work when there are no normalized innovations.
+* Fixed `plot_position` to use the correct units for each field when plotting position and velocity together, and changed it and `plot_velocity` to raise an error if given truth, instead of ignoring it.
 * Corrected docstrings that didn't match the code, such as wrong descriptions, array sizes, units, default values and options that didn't exist.
 * Filled in the missing parameters, returns, raises, attributes and examples in the docstrings, and replaced the examples that didn't show any results.
 

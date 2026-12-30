@@ -208,6 +208,33 @@ def minimize_names(names: tuple[str, ...], *, sep: str = ",") -> str:
     return names[0][:match] + sep.join(name[match:] for name in names)
 
 
+# %% _get_active_states
+def _get_active_states(kf: Kf, field: str) -> _I:
+    r"""Gets the state number for each row of the given field, which is every row when they aren't specified."""
+    if getattr(kf, "active", None) is not None:
+        return np.asanyarray(kf.active)
+    data = getattr(kf, field)
+    return np.arange(0 if data is None else data.shape[0])
+
+
+# %% _get_state_names
+def _get_state_names(num_chan: int, kf1: Kf, kf2: Kf) -> list[str]:
+    r"""Gets a name for each state number, using the names from the first filter when they are in both."""
+    names = [f"Channel {i}" for i in range(num_chan)]
+    for kf in (kf2, kf1):
+        if not kf.chan:
+            continue
+        active = getattr(kf, "active", None)
+        if active is not None and len(kf.chan) == len(active):
+            # the names are only for the active states
+            for state, name in zip(active, kf.chan):
+                names[state] = name
+        else:
+            # the names are for every state number
+            names[: len(kf.chan)] = kf.chan
+    return names
+
+
 # %% plot_quaternion
 @overload
 def plot_quaternion(
@@ -794,6 +821,11 @@ def plot_position(
     err : dict
         Numerical outputs of comparison
 
+    Raises
+    ------
+    NotImplementedError
+        If truth is given, as that isn't implemented yet
+
     Examples
     --------
     >>> from dstauffman.plotting import plot_position
@@ -827,8 +859,6 @@ def plot_position(
         kf1 = Kf()
     if kf2 is None:
         kf2 = Kf()
-    if truth is None:
-        truth = Kf()
     if opts is None:
         opts = Opts()
     if fields is None:
@@ -870,11 +900,10 @@ def plot_position(
     show_extra   = kwargs.pop("show_extra", this_opts.show_xtra)
 
     # hard-coded defaults
-    elements      = kwargs.pop("elements", ["x", "y", "z"])
-    default_units = "m" if "pos" in fields else "m/s" if "vel" in fields else ""
-    units         = kwargs.pop("units", default_units)
-    second_units  = kwargs.pop("second_units", "kilo")
-    colormap      = get_nondeg_colorlists(3)
+    elements     = kwargs.pop("elements", ["x", "y", "z"])
+    units        = kwargs.pop("units", None)
+    second_units = kwargs.pop("second_units", "kilo")
+    colormap     = get_nondeg_colorlists(3)
     name_one, name_two = this_opts.get_name_one_and_two(kwargs, kf1=kf1, kf2=kf2)
     # fmt: on
 
@@ -883,12 +912,17 @@ def plot_position(
     err = {}
     printed = False
 
+    if truth is not None:
+        raise NotImplementedError("Truth manipulations are not yet implemented.")
+
     # call wrapper function for most of the details
     for field, description in fields.items():
         # print status
         if not printed:
             logger.log(LogLevel.L4, "Plotting %s plots ...", description)
             printed = True
+        # use the given units for everything, otherwise determine them from the field
+        this_units = units if units is not None else {"pos": "m", "vel": "m/s"}.get(field, "")
         # make plots
         out = make_difference_plot(  # type: ignore[call-overload, misc]
             description,
@@ -900,7 +934,7 @@ def plot_position(
             name_two=name_two,
             elements=elements,
             time_units=time_units,
-            units=units,
+            units=this_units,
             start_date=start_date,
             rms_xmin=rms_xmin,
             rms_xmax=rms_xmax,
@@ -999,6 +1033,11 @@ def plot_velocity(
         Figure handles
     err : dict
         Numerical outputs of comparison, only returned if return_err is True
+
+    Raises
+    ------
+    NotImplementedError
+        If truth is given, as that isn't implemented yet
 
     Examples
     --------
@@ -1194,7 +1233,7 @@ def plot_innovations(  # noqa: C901
     elements: list[str] | tuple[str, ...] | None
     elements     = kf1.chan or (kf2.chan or [f"Channel {i+1}" for i in range(num_chan)])
     elements     = kwargs.pop("elements", elements)
-    units        = kwargs.pop("units", kf1.units)
+    units        = kwargs.pop("units", kf1.units or kf2.units)
     second_units = kwargs.pop("second_units", "micro")
     # fmt: on
 
@@ -1252,9 +1291,10 @@ def plot_innovations(  # noqa: C901
             printed = True
         # make plots
         if "Normalized" in sub_description:
-            units = "σ"  # noqa: RUF001
+            this_units = "σ"  # noqa: RUF001
             this_second_units = "unity"
         else:
+            this_units = units
             this_second_units = second_units  # type: ignore[assignment]
         field_one = getattr(kf1, field)
         field_two = getattr(kf2, field)
@@ -1279,7 +1319,7 @@ def plot_innovations(  # noqa: C901
             name_one=name_one,
             name_two=name_two,
             elements=elements,
-            units=units,
+            units=this_units,
             time_units=time_units,
             start_date=start_date,
             rms_xmin=rms_xmin,
@@ -1305,7 +1345,7 @@ def plot_innovations(  # noqa: C901
             err[field] = out[1]
         else:
             figs += out
-        this_ylabel = [e + " Innovation [" + units + "]" for e in elements] if elements is not None else None
+        this_ylabel = [e + " Innovation [" + this_units + "]" for e in elements] if elements is not None else None
         if plot_by_status and field_one is not None and kf1.status is not None:
             figs += make_categories_plot(  # type: ignore[misc]
                 full_description + " by Category",
@@ -1315,7 +1355,7 @@ def plot_innovations(  # noqa: C901
                 name=name_one,
                 cat_names=cat_names,
                 elements=elements,
-                units=units,
+                units=this_units,
                 time_units=time_units,
                 start_date=start_date,
                 rms_xmin=rms_xmin,
@@ -1343,7 +1383,7 @@ def plot_innovations(  # noqa: C901
                 name=name_two,
                 cat_names=cat_names,
                 elements=elements,
-                units=units,
+                units=this_units,
                 time_units=time_units,
                 start_date=start_date,
                 rms_xmin=rms_xmin,
@@ -1380,7 +1420,7 @@ def plot_innovations(  # noqa: C901
                     name=name_one,
                     cat_names=num_names,
                     elements=elements,
-                    units=units,
+                    units=this_units,
                     time_units=time_units,
                     start_date=start_date,
                     rms_xmin=rms_xmin,
@@ -1416,7 +1456,7 @@ def plot_innovations(  # noqa: C901
                     name=name_two,
                     cat_names=num_names,
                     elements=elements,
-                    units=units,
+                    units=this_units,
                     time_units=time_units,
                     start_date=start_date,
                     rms_xmin=rms_xmin,
@@ -1596,7 +1636,8 @@ def plot_innov_hist(
     Returns
     -------
     figs : list of class matplotlib.figure.Figure
-        Figure handles, with one figure for each axis of each field
+        Figure handles, with one figure for each axis of each field, where the axis is included in the title when there is
+        more than one
 
     Examples
     --------
@@ -1634,7 +1675,6 @@ def plot_innov_hist(
     if kf1.innov is None:
         logger.log(LogLevel.L5, "No innovation data was provided, so no plots were generated.")
         return []
-    data = kf1.innov[0, :]
 
     figs: _Figs = []
     printed = False
@@ -1649,9 +1689,14 @@ def plot_innov_hist(
             logger.log(LogLevel.L4, "Plotting %s plots ...", full_description)
             printed = True
         data = getattr(kf1, field)
+        if data is None:
+            logger.log(LogLevel.L5, "No %s data was provided, so skipping this field.", sub_description)
+            continue
         for i in range(data.shape[0]):
+            # use a unique title for each axis, as it's also used for the filename when saving
+            axis_name = (kf1.chan[i] if kf1.chan else "") or f"Channel {i + 1}"
             fig = plot_histogram(
-                full_description,
+                full_description + " - " + axis_name if data.shape[0] > 1 else full_description,
                 data[i, :],
                 bins,
                 opts=opts,
@@ -1739,6 +1784,11 @@ def plot_covariance(
     err : dict
         Numerical outputs of comparison
 
+    Notes
+    -----
+    #.  The channel names in the filters can be for every state number, or for only the active states. If using the elements
+        keyword argument instead, then it must have a name for every state number.
+
     Examples
     --------
     >>> from dstauffman.plotting import Opts, plot_covariance
@@ -1819,8 +1869,7 @@ def plot_covariance(
         num_chan = max(num_chan, temp1, temp2)
     # fmt: off
     elements: list[str] | tuple[str, ...] | None
-    elements     = kf1.chan or (kf2.chan or [f"Channel {i}" for i in range(num_chan)])
-    elements     = kwargs.pop("elements", elements)
+    elements     = kwargs.pop("elements", _get_state_names(num_chan, kf1, kf2))
     units        = kwargs.pop("units", "mixed")
     second_units = kwargs.pop("second_units", "micro")
     # fmt: on
@@ -1877,14 +1926,10 @@ def plot_covariance(
             this_2units = second_units[ix] if isinstance(second_units, list) else second_units
             this_ylabel = description + f" [{this_units}]"
             states_array = np.atleast_1d(states)
-            if hasattr(kf1, "active") and kf1.active is not None:
-                this_state_nums1, this_state_rows1, found_rows1 = intersect(kf1.active, states_array, return_indices=True)  # type: ignore[call-overload]
-            else:
-                this_state_nums1 = np.array([], dtype=int)
-            if hasattr(kf2, "active") and kf2.active is not None:
-                this_state_nums2, this_state_rows2, found_rows2 = intersect(kf2.active, states_array, return_indices=True)  # type: ignore[call-overload]
-            else:
-                this_state_nums2 = np.array([], dtype=int)
+            active1 = _get_active_states(kf1, field)
+            active2 = _get_active_states(kf2, field)
+            this_state_nums1, this_state_rows1, found_rows1 = intersect(active1, states_array, return_indices=True)  # type: ignore[call-overload]
+            this_state_nums2, this_state_rows2, found_rows2 = intersect(active2, states_array, return_indices=True)  # type: ignore[call-overload]
             this_state_nums = np.union1d(this_state_nums1, this_state_nums2)
             data_one = np.atleast_2d(getattr(kf1, field)[this_state_rows1, :]) if getattr(kf1, field) is not None else None
             data_two = np.atleast_2d(getattr(kf2, field)[this_state_rows2, :]) if getattr(kf2, field) is not None else None
