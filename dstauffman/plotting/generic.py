@@ -1727,7 +1727,7 @@ def make_bar_plot(
     description : str
         Name of the data being plotted, used as the plot title and window name
     time : array_like, or list of array_like
-        Time vector, or a list with a time vector for each channel
+        Time vector, or a list with a time vector for each channel, which must all be the same
     data : array_like, or list of array_like
         Data to stack, usually as percentages that add up to 100, from a vector, a 2D array of channels by time (see
         `data_as_rows`), or a list of vectors
@@ -1786,11 +1786,12 @@ def make_bar_plot(
     AssertionError
         If the number of elements doesn't match the number of channels, or the data has more than two dimensions
     ValueError
-        If there is no data to plot
+        If there is no data to plot, or if the channels have different time vectors
 
     Notes
     -----
     #.  Written by David C. Stauffer in March 2021.
+    #.  Any NaNs are treated as zeros when stacking the channels.
 
     Examples
     --------
@@ -1825,6 +1826,10 @@ def make_bar_plot(
     if len(elements) != num_channels:
         raise AssertionError(f"The given elements need to match the data sizes, got {num_channels} and {len(elements)}.")
 
+    # the channels are stacked on each other, so they must have the same times
+    if any(this_time is not times[0] and not np.array_equal(this_time, times[0]) for this_time in times):
+        raise ValueError("Every channel must use the same time vector to be able to stack them.")
+
     # build RMS indices
     if show_rms or return_err:
         ix = _build_indices(times, rms_xmin, rms_xmax)
@@ -1844,7 +1849,8 @@ def make_bar_plot(
     bottoms = [last]
     for this_data in datum:
         # purposely don't modify last inplace, you want a copy to append to bottoms
-        last = last + np.ma.masked_invalid(this_data)
+        # treat any NaNs as zeros, so that they don't affect the channels stacked on top of this one
+        last = last + np.ma.masked_invalid(this_data).filled(0)
         bottoms.append(last)
 
     # build labels

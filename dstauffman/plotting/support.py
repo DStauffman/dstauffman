@@ -12,7 +12,6 @@ Notes
 # %% Imports
 from __future__ import annotations
 
-import contextlib
 import datetime as dt
 import doctest
 from functools import partial
@@ -835,28 +834,18 @@ def get_figure_title(fig: Figure, raise_warning: bool = False) -> str | tuple[st
     >>> plt.close(figs[0])
 
     """
-    # preallocate if a warning should be thrown
-    throw_warning = False
-    raw_title: str | None
     # get the title of the figure canvas
-    if (manager := fig.canvas.manager) is None:
-        raw_title = "None"
-        throw_warning = True
-    else:
-        raw_title = manager.get_window_title()
-        if raw_title is None or raw_title == "image":
-            # special case when you have a displayless backend, check the suptitle, then the title
-            # from the first axes
-            throw_warning = True
-            if (sup := fig._suptitle) is not None:  # type: ignore[attr-defined]  # pylint: disable=protected-access  # noqa: SLF001
-                raw_title = sup.get_text()
-            else:
-                with contextlib.suppress(Exception):
-                    raw_title = fig.axes[0].get_title()
-        if raw_title is None:
-            raw_title = "None"
+    manager = fig.canvas.manager
+    raw_title = manager.get_window_title() if manager is not None else None
+    # special case when you have a displayless backend, check the suptitle, then the title from the first axes
+    throw_warning = not raw_title or raw_title == "image"
+    if throw_warning:
+        sup = fig._suptitle  # type: ignore[attr-defined]  # pylint: disable=protected-access  # noqa: SLF001
+        sup_title = sup.get_text() if sup is not None else ""
+        axes_title = fig.axes[0].get_title() if fig.axes else ""
+        raw_title = sup_title or axes_title or raw_title or "None"
     # by this point raw_title should always be set to something, either "None" or "image" or a valid value
-    assert raw_title is not None
+    assert raw_title
     if raise_warning:
         return raw_title, throw_warning
     return raw_title
@@ -924,7 +913,7 @@ def resolve_name(
 def storefig(
     fig: _FigOrListFig,
     folder: str | Path | None = None,
-    plot_type: str | list[str] = "png",
+    plot_type: str | list[str] | tuple[str, ...] = "png",
     show_warn: bool = True,
 ) -> None:
     r"""
@@ -936,15 +925,15 @@ def storefig(
         Figure object(s) to save to disk
     folder : str
         Location to save figures to
-    plot_type : str
-        Type of figure to save to disk, like "png" or "jpg"
+    plot_type : str or list of str
+        Type(s) of figure to save to disk, like "png" or "jpg"
     show_warn : bool, optional, default is True
         Whether to show a warning if the plot title is used instead of the window canvas (i.e. you don't have a display)
 
     Raises
     ------
     ValueError
-        Specified folder to save figures to doesn't exist.
+        Specified folder to save figures to doesn't exist, or the plot type is not supported.
 
     Notes
     -----
@@ -988,11 +977,7 @@ def storefig(
     if isinstance(folder, str):
         folder = Path(folder).resolve()
     # make sure types is a list
-    if not isinstance(plot_type, list):
-        types: list[str] = []
-        types.append(plot_type)
-    else:
-        types = plot_type
+    types = [plot_type] if isinstance(plot_type, str) else list(plot_type)
     # if no folder was specified, then use the current working directory
     if folder is None:
         folder = Path.cwd()  # pragma: no cover
@@ -1874,7 +1859,11 @@ def plot_phases(
         assert t1.size == t2.size, "Expecting both time vectors to be the same size."
     elif isinstance(times, list) or times.ndim == 1:
         t1 = np.asanyarray(times)
-        t2 = np.hstack((times[1:], max(times[-1], xlims[1])))
+        if is_datetime(t1[0]):
+            # convert to the numbers used by the axis, so that they can be compared to the limits
+            ax.xaxis.update_units(t1)
+            t1 = date2num(t1)
+        t2 = np.hstack((t1[1:], max(t1[-1], xlims[1])))
     elif times.ndim == 2:
         t1 = times[0, :]
         t2 = times[1, :]
@@ -1941,7 +1930,7 @@ def get_classification(classify: str) -> tuple[str, str]:
     Returns
     -------
     classification : str
-        Classification to use, from {"U", "C", "S", "TS"}
+        Classification to use, from {"U", "C", "S", "T"}, or an empty string if there isn't one
     caveat : str
         The extra caveats beyond the main classification
 

@@ -11,7 +11,7 @@ Notes
 from __future__ import annotations
 
 import datetime as dt
-from typing import TYPE_CHECKING
+from typing import Any, TYPE_CHECKING
 import unittest
 from unittest.mock import Mock, patch
 
@@ -22,6 +22,7 @@ from dstauffman.aerospace import quat_norm
 import dstauffman.plotting as plot
 
 if TYPE_CHECKING:
+    from matplotlib.axes import Axes
     from matplotlib.figure import Figure
 
 if HAVE_MPL:
@@ -1105,13 +1106,133 @@ class Test_plotting_make_error_bar_plot(unittest.TestCase):
 
 
 # %% plotting.make_bar_plot
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_make_bar_plot(unittest.TestCase):
     r"""
     Tests the plotting.make_bar_plot function with the following cases:
-        TBD
+        Nominal
+        Data by columns
+        Lists of data
+        Missing data
+        RMS instead of mean
+        Without the RMS
+        Ignoring empty channels
+        Dates
+        Limits
+        Second units
+        Extra plotter
+        Existing figure
+        No data
+        Bad elements
+        Different times
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.time = np.arange(5.0)
+        self.data = np.array([[60.0, 60.0, 70.0, 60.0, 60.0], [30.0, 30.0, 20.0, 40.0, 30.0]])
+        self.figs: list[Figure] = []
+
+    def _plot(self, time: Any, data: Any, **kwargs: Any) -> Axes:
+        fig = plot.make_bar_plot("Bars", time, data, units="%", **kwargs)
+        self.figs.append(fig)
+        return fig.axes[0]
+
+    def _check_heights(self, ax: Axes, exp: list[tuple[float, float]]) -> None:
+        # Note: the channels are drawn from the top of the stack to the bottom
+        heights = []
+        for bars in ax.collections:
+            y_values = np.vstack([path.vertices for path in bars.get_paths()])[:, 1]
+            heights.append((np.min(y_values), np.max(y_values)))
+        np.testing.assert_allclose(heights[::-1], exp)
+
+    @staticmethod
+    def _get_labels(ax: Axes) -> list[str]:
+        legend = ax.get_legend()
+        assert legend is not None
+        return [text.get_text() for text in legend.get_texts()]
+
+    def test_nominal(self) -> None:
+        ax = self._plot(self.time, self.data, elements=["One", "Two"], name="Test")
+        self._check_heights(ax, [(0.0, 70.0), (60.0, 100.0)])
+        exp = ["Test Two (Mean: 30.000 %)", "Test One (Mean: 62.000 %)", "Mean Start Time", "Mean Stop Time"]
+        self.assertEqual(self._get_labels(ax), exp)
+        self.assertEqual(ax.get_title(), "Bars")
+        self.assertEqual(ax.get_ylim(), (0.0, 100.0))
+
+    def test_columns(self) -> None:
+        ax = self._plot(self.time, self.data.T, data_as_rows=False)
+        self._check_heights(ax, [(0.0, 70.0), (60.0, 100.0)])
+
+    def test_lists(self) -> None:
+        for time in (self.time, [self.time, self.time.copy()]):
+            with self.subTest(kind=type(time)):
+                ax = self._plot(time, [self.data[0, :], self.data[1, :]])
+                self._check_heights(ax, [(0.0, 70.0), (60.0, 100.0)])
+
+    def test_missing_data(self) -> None:
+        self.data[0, 2] = np.nan
+        ax = self._plot(self.time, self.data)
+        # the second channel is still plotted, but starts from zero at the missing point
+        self._check_heights(ax, [(0.0, 60.0), (0.0, 100.0)])
+        self.assertEqual(len(ax.collections[0].get_paths()), 1)
+        self.assertEqual(self._get_labels(ax)[:2], ["Channel 2 (Mean: 30.000 %)", "Channel 1 (Mean: 60.000 %)"])
+
+    def test_rms(self) -> None:
+        ax = self._plot(self.time, self.data, use_mean=False, rms_xmin=1.0, rms_xmax=1.0)
+        exp = ["Channel 2 (RMS: 30.000 %)", "Channel 1 (RMS: 60.000 %)", "RMS Start Time", "RMS Stop Time"]
+        self.assertEqual(self._get_labels(ax), exp)
+
+    def test_no_rms(self) -> None:
+        ax = self._plot(self.time, self.data, show_rms=False)
+        self.assertEqual(self._get_labels(ax), ["Channel 2", "Channel 1"])
+
+    def test_ignore_empties(self) -> None:
+        data = np.vstack((np.zeros(5), self.data))
+        ax = self._plot(self.time, data, ignore_empties=True, show_rms=False)
+        self.assertEqual(self._get_labels(ax), ["Channel 3", "Channel 2"])
+        self._check_heights(ax, [(0.0, 70.0), (60.0, 100.0)])
+
+    def test_dates(self) -> None:
+        dates = np.datetime64("2026-01-01", "ns") + self.time.astype("timedelta64[s]")
+        ax = self._plot(dates, self.data, time_units="numpy", rms_xmin=dates[2], rms_xmax=dates[2])
+        self.assertEqual(self._get_labels(ax)[:2], ["Channel 2 (Mean: 20.000 %)", "Channel 1 (Mean: 70.000 %)"])
+
+    def test_limits(self) -> None:
+        ax = self._plot(self.time, self.data, disp_xmin=1.0, disp_xmax=3.0, ylims=(10.0, 50.0), legend_loc="none")
+        self.assertEqual(ax.get_xlim(), (1.0, 3.0))
+        self.assertEqual(ax.get_ylim(), (10.0, 50.0))
+        self.assertIsNone(ax.get_legend())
+
+    def test_second_units(self) -> None:
+        self._plot(self.time, self.data, second_units=("Fraction", 0.01))
+        self.assertEqual(len(self.figs[0].axes), 2)
+        np.testing.assert_allclose(self.figs[0].axes[1].get_ylim(), (0.0, 1.0))
+
+    def test_extra_plotter(self) -> None:
+        plotter = Mock()
+        ax = self._plot(self.time, self.data, extra_plotter=plotter)
+        plotter.assert_called_once_with(fig=self.figs[0], ax=[ax])
+
+    def test_fig_ax(self) -> None:
+        fig, ax = plt.subplots()
+        self.assertIs(self._plot(self.time, self.data, fig_ax=(fig, ax)), ax)
+        self.assertIs(self.figs[0], fig)
+
+    def test_no_data(self) -> None:
+        with self.assertRaises(ValueError):
+            plot.make_bar_plot("Bars", self.time, None)  # type: ignore[arg-type]
+
+    def test_bad_elements(self) -> None:
+        with self.assertRaises(AssertionError):
+            plot.make_bar_plot("Bars", self.time, self.data, elements=["One"])
+
+    def test_different_times(self) -> None:
+        for time_two, data_two in ((self.time[:3], self.data[1, :3]), (self.time + 1.0, self.data[1, :])):
+            with self.subTest(size=time_two.size), self.assertRaisesRegex(ValueError, "same time vector"):
+                plot.make_bar_plot("Bars", [self.time, time_two], [self.data[0, :], data_two])
+
+    def tearDown(self) -> None:
+        plot.close_all(self.figs)
 
 
 # %% plotting.make_categories_plot

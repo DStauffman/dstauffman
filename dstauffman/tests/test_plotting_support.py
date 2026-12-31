@@ -37,6 +37,7 @@ if HAVE_MPL:
     import matplotlib as mpl
     from matplotlib import colors
     import matplotlib.cm as cmx
+    import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
     from PIL import PdfParser
 if HAVE_NUMPY:
@@ -510,13 +511,57 @@ class Test_plotting_whitten(unittest.TestCase):
 
 
 # %% plotting.get_figure_title
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_get_figure_title(unittest.TestCase):
     r"""
     Tests the plotting.get_figure_title function with the following cases:
-        TBD
+        Window title
+        Overall title
+        Axes title
+        No titles
+        No window manager
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.fig = plt.figure()
+        self.manager = self.fig.canvas.manager
+
+    def _check(self, window: str | None, exp: str, throw_warning: bool) -> None:
+        with patch.object(self.manager, "get_window_title", return_value=window):
+            self.assertEqual(plot.get_figure_title(self.fig), exp)
+            self.assertEqual(plot.get_figure_title(self.fig, raise_warning=True), (exp, throw_warning))
+
+    def test_window_title(self) -> None:
+        self.fig.suptitle("Overall")
+        self._check("Window", "Window", False)
+
+    def test_fallbacks(self) -> None:
+        for window in (None, "", "image"):
+            with self.subTest(window=window):
+                self.fig.clear()
+                # no titles
+                self._check(window, window or "None", True)
+                # only an axes title
+                self.fig.add_subplot().set_title("Axes")
+                self._check(window, "Axes", True)
+                # both titles
+                self.fig.suptitle("Overall")
+                self._check(window, "Overall", True)
+                # an empty overall title
+                self.fig.suptitle("")
+                self._check(window, "Axes", True)
+
+    def test_empty_axes_title(self) -> None:
+        self.fig.add_subplot()
+        self._check(None, "None", True)
+
+    def test_no_manager(self) -> None:
+        self.fig.suptitle("Overall")
+        with patch.object(self.fig.canvas, "manager", None):
+            self.assertEqual(plot.get_figure_title(self.fig, raise_warning=True), ("Overall", True))
+
+    def tearDown(self) -> None:
+        plt.close(self.fig)
 
 
 # %% plotting.resolve_name
@@ -648,7 +693,15 @@ class Test_plotting_storefig(unittest.TestCase):
         pass  # TODO: add some more tests
 
     def test_bad_plot_type(self) -> None:
-        pass  # TODO: write this
+        with self.assertRaises(ValueError):
+            plot.storefig(self.fig, self.folder, "bad_type", self.show_warn)
+        self.assertFalse(self.folder.joinpath(self.title + ".bad_type").exists())
+
+    def test_tuple_of_plot_types(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            plot.storefig(self.fig, folder, ("png", "svg"), self.show_warn)
+            files = {x.name for x in pathlib.Path(folder).iterdir()}
+        self.assertEqual(files, {self.title + ".png", self.title + ".svg"})
 
     def test_bad_characters(self) -> None:
         # change to bad name
@@ -1203,6 +1256,23 @@ class Test_plotting_plot_phases(unittest.TestCase):
     def test_list(self) -> None:
         plot.plot_phases(self.ax, list(self.times), self.cm, self.labels)
 
+    def test_dates(self) -> None:
+        dates = np.datetime64("2026-01-01", "ns") + np.arange(101).astype("timedelta64[D]")
+        phases = dates[self.times]
+        exp = mdates.date2num(phases)
+        for times in (phases, list(phases), [dt.datetime(2026, 1, 1) + dt.timedelta(days=int(x)) for x in self.times]):
+            with self.subTest(kind=type(times[0])):
+                self.ax.clear()
+                self.ax.plot(dates, np.zeros(101))
+                xlim = self.ax.get_xlim()
+                plot.plot_phases(self.ax, times, self.colormap, self.labels)  # type: ignore[arg-type]
+                edges = np.array(
+                    [box.get_extents().transformed(self.ax.transData.inverted()).intervalx for box in self.ax.patches]
+                )
+                np.testing.assert_allclose(edges[:, 0], exp)
+                np.testing.assert_allclose(edges[:, 1], np.append(exp[1:], xlim[1]))
+                self.assertEqual(self.ax.get_xlim(), xlim)
+
     def tearDown(self) -> None:
         plt.close(self.fig)
 
@@ -1211,10 +1281,41 @@ class Test_plotting_plot_phases(unittest.TestCase):
 class Test_plotting_get_classification(unittest.TestCase):
     r"""
     Tests the plotting.get_classification function with the following cases:
-        TBD
+        Each classification
+        Caveats
+        Empty
+        Empty with a default
+        Invalid
     """
 
-    pass  # TODO: write this
+    def test_nominal(self) -> None:
+        for text, exp in (
+            ("U", "U"),
+            ("UNCLASSIFIED", "U"),
+            ("CONFIDENTIAL", "C"),
+            ("SECRET", "S"),
+            ("TS", "T"),
+            ("TOP SECRET", "T"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(plot.get_classification(text), (exp, ""))
+
+    def test_caveats(self) -> None:
+        self.assertEqual(plot.get_classification("U//MADE UP CAVEAT"), ("U", "//MADE UP CAVEAT"))
+        self.assertEqual(plot.get_classification("UNCLASSIFIED//ONE//TWO"), ("U", "//ONE//TWO"))
+
+    def test_empty(self) -> None:
+        with patch("dstauffman.plotting.support.DEFAULT_CLASSIFICATION", ""):
+            self.assertEqual(plot.get_classification(""), ("", ""))
+
+    def test_default(self) -> None:
+        with patch("dstauffman.plotting.support.DEFAULT_CLASSIFICATION", "UNCLASSIFIED//DEFAULT"):
+            self.assertEqual(plot.get_classification(""), ("U", "//DEFAULT"))
+
+    def test_invalid(self) -> None:
+        for text in ("Z", "unclassified", "//CAVEAT"):
+            with self.subTest(text=text), self.assertRaises(AssertionError):
+                plot.get_classification(text)
 
 
 # %% plotting.plot_classification
@@ -1322,13 +1423,32 @@ class Test_plotting_z_from_ci(unittest.TestCase):
 
 
 # %% plotting.ci_from_z
+@unittest.skipIf(not HAVE_SCIPY, "Skipping due to missing scipy dependency.")
 class Test_plotting_ci_from_z(unittest.TestCase):
     r"""
     Tests the plotting.ci_from_z function with the following cases:
-        TBD
+        Common values
+        Zero
+        Array
+        Round trip
     """
 
-    pass  # TODO: write this
+    def test_nominal(self) -> None:
+        for z, exp in ((1.0, 0.682689), (2.0, 0.954500), (3.0, 0.997300)):
+            with self.subTest(z=z):
+                self.assertAlmostEqual(plot.ci_from_z(z), exp, places=6)
+
+    def test_zero(self) -> None:
+        self.assertEqual(plot.ci_from_z(0.0), 0.0)
+
+    def test_array(self) -> None:
+        ci = plot.ci_from_z(np.array([1.0, 2.0]))  # type: ignore[arg-type]
+        np.testing.assert_allclose(ci, [0.682689, 0.954500], atol=1e-6)
+
+    def test_round_trip(self) -> None:
+        for z in (0.5, 1.96, 3.0):
+            with self.subTest(z=z):
+                self.assertAlmostEqual(plot.z_from_ci(plot.ci_from_z(z)), z)
 
 
 # %% plotting.save_figs_to_pdf

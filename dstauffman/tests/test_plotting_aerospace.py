@@ -24,6 +24,8 @@ from dstauffman import HAVE_MPL, HAVE_NUMPY
 from dstauffman.aerospace import Kf, KfInnov, qrot
 import dstauffman.plotting as plot
 
+if HAVE_MPL:
+    from matplotlib.dates import date2num
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
     from numpy.typing import NDArray
@@ -412,7 +414,8 @@ class Test_plotting_plot_velocity(unittest.TestCase):
     def setUp(self) -> None:
         self.kf1 = _get_kf("KF1", np.arange(3))
         self.kf2 = _get_kf("KF2", np.arange(3))
-        self.kf2.vel = self.kf1.vel + 0.5  # type: ignore[assignment, operator]
+        assert self.kf1.vel is not None
+        self.kf2.vel = self.kf1.vel + 0.5
         self.opts = plot.Opts()
         self.opts.show_plot = False
         self.figs: list[Figure] = []
@@ -458,7 +461,8 @@ class Test_plotting_plot_innovations(unittest.TestCase):
     def setUp(self) -> None:
         self.kf1 = _get_innov("GPS")
         self.kf2 = _get_innov("GPS2")
-        self.kf2.innov += 0.25  # type: ignore[assignment, operator]
+        assert self.kf2.innov is not None
+        self.kf2.innov += 0.25
         self.opts = plot.Opts()
         self.opts.show_plot = False
         self.figs: list[Figure] = []
@@ -795,13 +799,65 @@ class Test_plotting_plot_states(unittest.TestCase):
 
 
 # %% plotting.plot_tci
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
 class Test_plotting_plot_tci(unittest.TestCase):
     r"""
     Tests the plotting.plot_tci function with the following cases:
-        TBD
+        Nominal
+        Solar cycles
+        Missing data
+        Skipping the setup
     """
 
-    pass  # TODO: write this
+    def setUp(self) -> None:
+        self.time = np.arange("2000-01", "2010-01", dtype="datetime64[M]").astype("datetime64[ns]")
+        self.data = np.linspace(1e11, 5e11, self.time.size)
+        self.opts = plot.Opts()
+        self.opts.show_plot = False
+        self.fig: Figure | None = None
+
+    def _get_quintiles(self) -> list[float]:
+        assert self.fig is not None
+        # the first line is the data, and then there is one for each quintile
+        return [line.get_ydata()[0] for line in self.fig.axes[0].lines[1:]]  # type: ignore[index, misc]
+
+    def test_nominal(self) -> None:
+        self.fig = plot.plot_tci(self.time, self.data, opts=self.opts)
+        self.assertEqual(plot.get_figure_title(self.fig), "Thermosphere Climate Index")
+        np.testing.assert_allclose(self._get_quintiles(), [1.8e11, 2.6e11, 3.4e11, 4.2e11, 5e11])
+        names = [text.get_text() for text in self.fig.axes[0].texts]
+        self.assertEqual(names, ["Cold", "Cool", "Neutral", "Warm", "Hot"])
+        # the second axis is in the units normally used for the index
+        self.assertEqual(self.fig.axes[1].get_ylabel(), "Power [10^11 W]")
+        np.testing.assert_allclose(self.fig.axes[1].get_ylim(), (0.0, 6.0))
+
+    def test_solar_cycles(self) -> None:
+        cycles = np.array(["2001-01-01", "2006-01-01"], dtype="datetime64[ns]")
+        for solar_cycles in (cycles, date2num(cycles)):
+            with self.subTest(dtype=solar_cycles.dtype):
+                fig = plot.plot_tci(
+                    self.time, self.data, solar_cycles=solar_cycles, solar_labels=["SC 23", "SC 24"], opts=self.opts
+                )
+                num_patches = len(fig.axes[0].patches)
+                names = [text.get_text() for text in fig.axes[0].texts]
+                plot.close_all(fig)
+                self.assertEqual(num_patches, 2)
+                self.assertEqual(names[:2], ["SC 23", "SC 24"])
+
+    def test_missing_data(self) -> None:
+        self.data = np.insert(self.data[1:], 60, np.nan)
+        exp = np.nanpercentile(self.data, [20, 40, 60, 80, 100])
+        self.fig = plot.plot_tci(self.time, self.data, opts=self.opts)
+        np.testing.assert_allclose(self._get_quintiles(), exp)
+
+    def test_skip_setup(self) -> None:
+        with patch("dstauffman.plotting.aerospace.setup_plots") as mocker:
+            self.fig = plot.plot_tci(self.time, self.data, opts=self.opts, skip_setup_plots=True)
+        mocker.assert_not_called()
+
+    def tearDown(self) -> None:
+        if self.fig is not None:
+            plot.close_all(self.fig)
 
 
 # %% Unit test execution
