@@ -64,14 +64,14 @@ if __name__ == "__main__":
     fig3 = plot.plot_map_3d(map_data, lat, lon, alt, land_colors="multi", color_by=color_by, dir_skip=12, title="ISS orbit")
 
     # orbit with event (satellite location)
-    lla_events: tuple[tuple[float, float, float], ...] = ((lon[10], lat[10], alt[10]),)
+    lla_events: tuple[tuple[float, float, float], ...] = ((lat[10], lon[10], alt[10]),)
     lla_annotations: tuple[str, ...] = ("ISS",)
     fig4 = plot.plot_map_3d(None, lat, lon, alt, land_colors="same", color_by=color_by, cbar_colormap="spring",
         title="Event", lla_events=lla_events, lla_annotations=lla_annotations)  # fmt: skip
 
     # orbit with multiple events and custom colors
     m = len(lat) // 2
-    lla_events = ((lon[0], lat[0], alt[0]), (lon[m], lat[m], alt[m]))
+    lla_events = ((lat[0], lon[0], alt[0]), (lat[m], lon[m], alt[m]))
     lla_annotations = ("Rev Start", "Rev Middle")
     lla_colors = ("xkcd:green", "xkcd:red")
     map_colors2: dict[str, str | int] = defaultdict(lambda: "xkcd:green")

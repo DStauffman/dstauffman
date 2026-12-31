@@ -55,6 +55,10 @@
 * Fixed `get_figure_title` to use the plot titles when there is no window manager, or when the window or overall title is empty.
 * Fixed `make_bar_plot` so that NaNs in one channel don't create gaps in the channels stacked above it, and to raise a clear error if the channels have different time vectors.
 * Allowed a tuple of plot types in `storefig`.
+* Fixed `plot_map` with `units="rad"` to show the default land, and to use the correct sizes for the arrows and event circles. Arrows are now also correct when crossing 180 degrees longitude, and longitudes outside of +/- 180 degrees are shifted onto the map instead of being dropped.
+* Fixed `plot_map_3d` to apply `earth_units` to everything instead of only the globe, to use `latlon_units`, to put the arrows along the orbit instead of at the center of the Earth, and to not swap the latitude and longitude of the map labels. The altitudes are now in `earth_units`, and the globe is an ellipsoid.
+* Fixed `plot_map` and `plot_map_3d` with `land_colors="multi"` to work with custom land names without specifying `map_colors`.
+* Fixed `get_map_data` to work with countries that have both holes and multiple pieces.
 * Corrected docstrings that didn't match the code, such as wrong descriptions, array sizes, units, default values and options that didn't exist.
 * Filled in the missing parameters, returns, raises, attributes and examples in the docstrings, and replaced the examples that didn't show any results.
 

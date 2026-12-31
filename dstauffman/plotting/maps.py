@@ -17,7 +17,7 @@ from typing import NotRequired, TYPE_CHECKING, TypedDict, Unpack
 import unittest
 
 from dstauffman import DEG2RAD, get_data_dir, HAVE_MPL, HAVE_NUMPY, M2FT, RAD2DEG, unit
-from dstauffman.aerospace import EARTH, geod2ecf, sph2cart
+from dstauffman.aerospace import EARTH, geod2ecf
 from dstauffman.plotting.plotting import ColorMap, ExtraPlotter, Opts, setup_plots
 
 if HAVE_MPL:
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from matplotlib.figure import Figure
-    from numpy.typing import NDArray
+    from numpy.typing import ArrayLike, NDArray
 
     _F = float | np.floating
     _N = NDArray[np.floating]
@@ -99,10 +99,12 @@ def get_map_data(source: str = "110m") -> tuple[dict[str, _M], dict[str, tuple[f
     for this in features:
         name = this["properties"]["name_en"]
         data = this["geometry"]["coordinates"]
+        # a polygon is a list of rings (the outside followed by any holes), and a multi-polygon is a list of polygons
+        rings = data if this["geometry"]["type"] == "Polygon" else [ring for polygon in data for ring in polygon]
         latlon: list[_N] = []
-        for this_data in data:
+        for ring in rings:
             latlon.append(nan2)
-            latlon.append(np.squeeze(np.asarray(this_data)))
+            latlon.append(np.asarray(ring))
         label_x = this["properties"]["label_x"]
         label_y = this["properties"]["label_y"]
         color = this["properties"]["mapcolor9"]
@@ -113,6 +115,33 @@ def get_map_data(source: str = "110m") -> tuple[dict[str, _M], dict[str, tuple[f
 
     # TODO: add return options?
     return map_data, map_labels, map_colors
+
+
+# %% Functions - _get_land_info
+def _get_land_info(
+    map_data: dict[str, _M] | None, map_colors: dict[str, int | str] | None, *, units: str, land_colors: str
+) -> tuple[dict[str, _M], dict[str, int | str]]:
+    r"""Gets the land borders in the desired units and the colors to use, loading the default ones when not specified."""
+    default_colors: dict[str, int] | None = None
+    if map_data is None:
+        map_data, _, default_colors = get_map_data()
+        if units == "rad":
+            map_data = {name: DEG2RAD * data for name, data in map_data.items()}
+    if map_colors is None:
+        map_colors = {}
+        if land_colors == "multi":
+            if default_colors is None:
+                _, _, default_colors = get_map_data()
+            # number any names that aren't in the default data by their order
+            for i, name in enumerate(map_data):
+                map_colors[name] = default_colors.get(name, i)
+    return map_data, map_colors
+
+
+# %% Functions - _wrap_longitude
+def _wrap_longitude(lon: _N, half_rev: float) -> _N:
+    r"""Shifts any longitudes that are outside of +/- half a revolution, leaving the rest exactly as they are."""
+    return np.where(np.abs(lon) > half_rev, np.mod(lon + half_rev, 2 * half_rev) - half_rev, lon)
 
 
 # %% Functions - plot_map
@@ -145,26 +174,26 @@ def plot_map(
     Parameters
     ----------
     map_data : dict by name of Lat/Lon data
-        Map data to plot
+        Map data to plot, as (2, N) arrays of latitude and longitude in `units`, default is the data from get_map_data
     lat : (N, )
-        Additional Latitude track to plot, optional [rad]
+        Additional Latitude track to plot, optional, in `latlon_units`
     lon : (N, )
-        Additional Longitude track to plot, optional [rad]
+        Additional Longitude track to plot, optional, in `latlon_units`, shifted to be within +/- 180 degrees
     title : str, optional, default is "Ground Track"
         Title to put on the plot
     units : str, optional, default is "deg", from {"deg", "rad"}
-        Units for map data
+        Units for the axes, and for `map_data` and `map_labels` when given
     latlon_units : str, optional, default is "rad", from {"deg", "rad"}
-        Units for latitude and longitude inputs
+        Units for the latitude, longitude and event inputs
     opts : class Opts
         Plotting options
     xy_events : iterable of tuple[float, float], optional
-        Series of lat/lon event locations
+        Series of (longitude, latitude) event locations in `latlon_units`, shifted to be within +/- 180 degrees
     xy_annotations : iterable of str, optional
         Series of event labels
     xy_colors : iterable of str, optional
         Series of event color strings
-    land_colors : str, optional, default is "same"
+    land_colors : str, optional, default is "same", from {"none", "same", "multi"}
         Whether to color all the countries the same or no colors or multicolored
     color_by : tuple[str, _N], optional
         What data to color the orbit by, usually altitude
@@ -173,7 +202,7 @@ def plot_map(
     latlon_size : int
         Size of the latitude/longitude dots on the map, optional, default is 10
     map_labels : dict[str, tuple[float, float]], optional
-        Dict of label and lat/lon positions
+        Label and (longitude, latitude) position in `units`, like from get_map_data
     map_colors : dict[str, int | str], optional
         Colors or index to colors for each country location
     dir_skip : int, optional
@@ -213,18 +242,11 @@ def plot_map(
     assert units in {"deg", "rad"}, "Unexpected units"
     assert latlon_units in {"deg", "rad"}, "Unexpected lat/lon units"
     latlon_scale = (1.0 if latlon_units == "deg" else RAD2DEG) if units == "deg" else 1.0 if latlon_units == "rad" else DEG2RAD
+    deg_scale = 1.0 if units == "deg" else DEG2RAD  # size of one degree on the plot
+    half_rev = 180.0 if latlon_units == "deg" else np.pi
 
     # load data
-    if map_data is None:
-        map_data, _, _map_colors = get_map_data()
-    else:
-        _map_colors = None
-    if map_colors is None:
-        if _map_colors is None:
-            _, _, map_colors = get_map_data()  # type: ignore[assignment]
-        else:
-            map_colors = _map_colors  # type: ignore[assignment]
-    assert map_colors is not None
+    map_data, map_colors = _get_land_info(map_data, map_colors, units=units, land_colors=land_colors)
     land_names = list(map_data.keys())
     map_lat = [map_data[name][0, ...] for name in land_names]
     map_lon = [map_data[name][1, ...] for name in land_names]
@@ -269,6 +291,7 @@ def plot_map(
     ax.set_ylabel(f"Latitude [{units}]")
 
     if lat is not None and lon is not None:
+        lon = _wrap_longitude(lon, half_rev)
         if color_by is not None:
             cbar_title = color_by[0]
             cbar_data = color_by[1]
@@ -282,7 +305,9 @@ def plot_map(
             colors = "xkcd:orange"  # type: ignore[assignment]
         ax.scatter(latlon_scale * lon, latlon_scale * lat, s=latlon_size, c=colors, label="Trace", zorder=6)
         if dir_skip is not None:
-            ang = unit(np.vstack([np.diff(lon), np.diff(lat)]), axis=0)
+            # wrap the change in longitude, so that the arrows are correct when crossing the edge of the map
+            delta_lon = np.mod(np.diff(lon) + half_rev, 2 * half_rev) - half_rev
+            ang = unit(np.vstack([delta_lon, np.diff(lat)]), axis=0)
             ax.quiver(
                 latlon_scale * lon[0:-1:dir_skip],
                 latlon_scale * lat[0:-1:dir_skip],
@@ -292,7 +317,7 @@ def plot_map(
                 angles="xy",
                 units="dots",
                 scale_units="xy",
-                scale=0.5,
+                scale=0.5 / deg_scale,
                 minshaft=0.2,
                 minlength=0.2,
                 pivot="tail",
@@ -307,10 +332,11 @@ def plot_map(
             cbar.ax.set_ylabel(cbar_title)
     if xy_events is not None:
         for i in range(len(xy_events)):  # pylint: disable=consider-using-enumerate
-            xy_event = (float(latlon_scale * xy_events[i][0]), float(latlon_scale * xy_events[i][1]))
+            event_lon = _wrap_longitude(np.asanyarray(xy_events[i][0]), half_rev)
+            xy_event = (float(latlon_scale * event_lon), float(latlon_scale * xy_events[i][1]))
             xy_color = xy_colors[i] if xy_colors is not None else "xkcd:green"
             xy_annot = xy_annotations[i] if xy_annotations is not None else None
-            circle = plt.Circle(xy_event, 5.0, color=xy_color, fill=False, linewidth=3.0, zorder=10)
+            circle = plt.Circle(xy_event, 5.0 * deg_scale, color=xy_color, fill=False, linewidth=3.0, zorder=10)
             ax.add_patch(circle)
             if xy_annot is not None:
                 ax.annotate(xy_annot, xy=xy_event, fontweight="bold", fontsize=12)
@@ -365,30 +391,30 @@ def plot_map_3d(
     Parameters
     ----------
     map_data : dict by name of Lat/Lon data
-        Map data to plot
+        Map data to plot, as (2, N) arrays of latitude and longitude in `units`, default is the data from get_map_data
     lat : (N,)
-        Additional Latitude data to plot, optional [rad]
+        Additional Latitude data to plot, optional, in `latlon_units`
     lon : (N,)
-        Additional Longitude data to plot, optional [rad]
+        Additional Longitude data to plot, optional, in `latlon_units`
     alt : (N,)
-        Additional altitude data to plot, optional [m]
+        Additional altitude data to plot, optional, in `earth_units`, default is zero
     title : str, optional, default is "Orbit"
         Title to put on the plot
     units : str, optional, default is "deg", from {"deg", "rad"}
-        Units for map data
+        Units for `map_data` and `map_labels` when given
     latlon_units : str, optional, default is "rad", from {"deg", "rad"}
-        Units for latitude and longitude inputs
-    earth_units : str, optional, default is "m"
-        Units for altitude
+        Units for the latitude, longitude and event inputs
+    earth_units : str, optional, default is "m", from {"m", "ft", "EU", "km"}
+        Units for the altitude inputs and the plot axes, where "EU" is in Earth equatorial radii
     opts : class Opts
         Plotting options
     lla_events : iterable of tuple[float, float, float], optional
-        Series of lat/lon/alt event locations
+        Series of (latitude, longitude, altitude) event locations
     lla_annotations : iterable of str, optional
         Series of event labels
     lla_colors : iterable of str, optional
         Series of event color strings
-    land_colors : str, optional, default is "same"
+    land_colors : str, optional, default is "same", from {"none", "same", "multi"}
         Whether to color all the countries the same or no colors or multicolored
     color_by : tuple[str, _N], optional
         What data to color the orbit by, usually altitude
@@ -397,7 +423,7 @@ def plot_map_3d(
     lla_size : int
         Size of the latitude/longitude/altitude dots on the map, optional, default is 10
     map_labels : dict[str, tuple[float, float]], optional
-        Dict of label and lat/lon positions
+        Label and (longitude, latitude) position in `units`, like from get_map_data
     map_colors : dict[str, int | str], optional
         Colors or index to colors for each country location
     dir_skip : int, optional
@@ -440,7 +466,6 @@ def plot_map_3d(
     # checks
     assert units in {"deg", "rad"}, "Unexpected units"
     assert latlon_units in {"deg", "rad"}, "Unexpected lat/lon units"
-    assert earth_units in {"m", "ft", "EU", "km"}  # TODO: implement these
     map_scale = DEG2RAD if units == "deg" else 1.0
     latlon_scale = DEG2RAD if latlon_units == "deg" else 1.0
     if earth_units == "m":
@@ -453,18 +478,15 @@ def plot_map_3d(
         earth_radius = 1e-3 * EARTH["a"]
     else:
         raise ValueError(f"Unexpected option for earth_units: {earth_units}")
+    earth_scale = earth_radius / EARTH["a"]  # conversion from meters
+
+    def _get_xyz(lat: ArrayLike, lon: ArrayLike, alt: ArrayLike) -> tuple[_N, _N, _N]:
+        """Get the position in the units of the plot, given lat/lon in radians and the altitude in earth_units."""
+        x, y, z = geod2ecf(lat, lon, np.asanyarray(alt) / earth_scale, output="split")
+        return (earth_scale * x, earth_scale * y, earth_scale * z)
 
     # load data
-    if map_data is None:
-        map_data, _, _map_colors = get_map_data()
-    else:
-        _map_colors = None
-    if map_colors is None:
-        if _map_colors is None:
-            _, _, map_colors = get_map_data()  # type: ignore[assignment]
-        else:
-            map_colors = _map_colors  # type: ignore[assignment]
-    assert map_colors is not None
+    map_data, map_colors = _get_land_info(map_data, map_colors, units=units, land_colors=land_colors)
     land_names = list(map_data.keys())
     map_lat = [map_scale * map_data[name][0, ...] for name in land_names]
     map_lon = [map_scale * map_data[name][1, ...] for name in land_names]
@@ -498,23 +520,26 @@ def plot_map_3d(
         linewidth = 0.3
     else:
         raise ValueError(f"Unexpected value for land_colors: {land_colors}")
-    # Plot globe
-    az, el = np.mgrid[0.0 : 2 * np.pi : 24j, -np.pi : np.pi : 12j]
-    x, y, z = sph2cart(az, el, 0.9999 * earth_radius)
-    for i in range(x.shape[0] - 1):  # type: ignore[attr-defined]
-        for j in range(x.shape[1] - 1):  # type: ignore[attr-defined]
+    # Plot globe, slightly smaller than the land
+    grid_lon, grid_lat = np.mgrid[0.0 : 2 * np.pi : 24j, -np.pi / 2 : np.pi / 2 : 12j]
+    x, y, z = (0.9999 * this_axis.reshape(grid_lat.shape) for this_axis in _get_xyz(grid_lat.ravel(), grid_lon.ravel(), 0.0))
+    for i in range(x.shape[0] - 1):
+        for j in range(x.shape[1] - 1):
             indices = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1), (i, j)]
-            verts = np.array([[x[k], y[k], z[k]] for k in indices])  # type: ignore[index]
+            verts = np.array([[x[k], y[k], z[k]] for k in indices])
             poly = Poly3DCollection(verts[np.newaxis, :, :], facecolor=background, edgecolor="none", zorder=1)
             ax.add_collection3d(poly)
 
     # Plot land borders
     colors = tuple(land_cmap.get_color(x) for x in range(len(land_names)))
     for la, lo, c in zip(map_lat, map_lon, colors):
-        x, y, z = geod2ecf(la, lo, np.zeros_like(la), output="split")  # type: ignore[assignment]
-        verts = [list(zip(x, y, z))]  # type: ignore[assignment, call-overload]
-        poly = Poly3DCollection(verts, color=c, edgecolor=border, alpha=0.9, linewidth=linewidth, zorder=2)
-        ax.add_collection3d(poly)
+        xyz = np.column_stack(_get_xyz(la, lo, 0.0))
+        # plot the separate pieces individually, as NaNs break the depth sorting, and different lengths break the axis limits
+        for piece in np.split(xyz, np.flatnonzero(np.isnan(xyz[:, 0]))):
+            verts = piece[~np.isnan(piece[:, 0]), :]
+            if verts.size > 0:
+                poly = Poly3DCollection([verts], color=c, edgecolor=border, alpha=0.9, linewidth=linewidth, zorder=2)
+                ax.add_collection3d(poly)
     ax.set_title(title)
     ax.grid(True)
     ax.set_box_aspect([1, 1, 1])
@@ -538,17 +563,19 @@ def plot_map_3d(
             colors = "xkcd:orange"  # type: ignore[assignment]
         if alt is None:
             alt = np.zeros_like(lat)
-        x, y, z = geod2ecf(lat, lon, alt, output="split")  # type: ignore[assignment]
+        x, y, z = _get_xyz(latlon_scale * lat, latlon_scale * lon, alt)
         ax.scatter(x, y, z, s=lla_size, c=colors, label="Trace", zorder=6)
         if dir_skip is not None:
-            ang = unit(np.vstack([np.diff(lon), np.diff(lat), np.diff(alt) / earth_radius]), axis=0)
             ax.quiver(
-                latlon_scale * lon[0:-1:dir_skip],
-                latlon_scale * lat[0:-1:dir_skip],
-                alt[0:-1:dir_skip],
-                ang[0, ::dir_skip],
-                ang[1, ::dir_skip],
-                ang[2, ::dir_skip],
+                x[0:-1:dir_skip],
+                y[0:-1:dir_skip],
+                z[0:-1:dir_skip],
+                np.diff(x)[::dir_skip],
+                np.diff(y)[::dir_skip],
+                np.diff(z)[::dir_skip],
+                length=0.2 * earth_radius,
+                normalize=True,
+                color="xkcd:black",
                 zorder=8,
                 pivot="tail",
             )
@@ -559,15 +586,16 @@ def plot_map_3d(
     # Plot specific events
     if lla_events is not None:
         for i in range(len(lla_events)):  # pylint: disable=consider-using-enumerate
-            event_x, event_y, event_z = geod2ecf(np.asanyarray(lla_events[i]), output="split")
+            event_lat, event_lon, event_alt = lla_events[i]
+            event_x, event_y, event_z = _get_xyz(latlon_scale * event_lat, latlon_scale * event_lon, event_alt)
             lla_color = lla_colors[i] if lla_colors is not None else "xkcd:green"
             lla_annot = lla_annotations[i] if lla_annotations is not None else None
             ax.scatter(event_x, event_y, event_z, color=lla_color, sizes=[50], zorder=9)
             if lla_annot is not None:
                 ax.text(event_x, event_y, event_z, lla_annot, zdir="z", fontweight="bold", fontsize=12, zorder=9)
     if map_labels is not None:
-        for map_label, map_latlon in map_labels.items():
-            map_x, map_y, map_z = geod2ecf(DEG2RAD * map_latlon[0], DEG2RAD * map_latlon[1], 0.0, output="split")
+        for map_label, map_xy in map_labels.items():
+            map_x, map_y, map_z = _get_xyz(map_scale * map_xy[1], map_scale * map_xy[0], 0.0)
             ax.text(map_x, map_y, map_z, map_label, zdir="x", fontsize=8, horizontalalignment="center", zorder=3)
 
     # plot any extra information through a generic callable

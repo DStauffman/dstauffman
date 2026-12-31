@@ -133,16 +133,6 @@ class Test_plotting__HoverButton(unittest.TestCase):
     pass  # TODO: write this
 
 
-# %% plotting.ExtraPlotter
-class Test_plotting_ExtraPlotter(unittest.TestCase):
-    r"""
-    Tests the plotting.ExtraPlotter function with the following cases:
-        TBD
-    """
-
-    pass  # TODO: write this
-
-
 # %% plotting.MyCustomToolbar
 @unittest.skipIf(not HAVE_MPL or not _HAVE_QT, "Skipping due to missing matplotlib/Qt dependency.")
 class Test_plotting_MyCustomToolbar(unittest.TestCase):
