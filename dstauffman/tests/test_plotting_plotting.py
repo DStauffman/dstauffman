@@ -984,6 +984,11 @@ class Test_plotting_plot_histogram(unittest.TestCase):
         self.fig = plot.plot_histogram(
             self.description, np.array([1, 1, 1, 2, 3, 3, 3]), np.array([0, 3, 6]), use_exact_counts=True
         )
+        self.assertEqual(self._get_boxes(), [[0, 1, 0], [1, 2, 3], [2, 3, 0], [3, 4, 4]])
+        ax = self.fig.axes[0]
+        # the unbinned data is the tallest bar, and should be fully visible
+        np.testing.assert_allclose(ax.get_ylim(), (0.0, 1.05 * 4))
+        self.assertEqual([text.get_text() for text in ax.get_xticklabels()], ["0", "3", "6", "Unbinned Data"])
 
     def test_counts_replacement1(self) -> None:
         self.fig = plot.plot_histogram(self.description, None, self.bins, counts=self.counts)

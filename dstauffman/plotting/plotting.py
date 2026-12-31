@@ -1598,8 +1598,8 @@ def plot_histogram(  # noqa: C901
     if cdf_same_axis:
         ax.set_ylim((0, data_size))
     else:
-        max_count = np.max(counts)
-        ax.set_ylim((0, 1.05 * max_count if max_count > 0 else 1.0))  # type: ignore[arg-type]
+        max_count = max(np.max(counts).item(), missing)
+        ax.set_ylim((0, 1.05 * max_count if max_count > 0 else 1.0))
     if normalize_spacing:
         ax.set_xticks(plotting_bins)
         ax.set_xticklabels(xlab)

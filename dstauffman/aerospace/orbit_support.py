@@ -277,10 +277,10 @@ def jd_to_numpy(time_jd: _FN) -> np.datetime64 | _D:
 
 # %% Functions - numpy_to_jd
 @overload
-def numpy_to_jd(date: np.datetime64) -> np.floating: ...
+def numpy_to_jd(date: np.datetime64) -> float: ...
 @overload
 def numpy_to_jd(date: _D) -> _N: ...
-def numpy_to_jd(date: np.datetime64 | _D) -> np.floating | _N:
+def numpy_to_jd(date: np.datetime64 | _D) -> float | _N:
     r"""
     Converts a numpy datetime64 into a julian date.
 
@@ -389,10 +389,10 @@ def mjd_to_numpy(time_mjd: _FN) -> np.datetime64 | _D:
 
 # %% Functions - numpy_to_mjd
 @overload
-def numpy_to_mjd(date: np.datetime64) -> np.floating: ...
+def numpy_to_mjd(date: np.datetime64) -> float: ...
 @overload
 def numpy_to_mjd(date: _D) -> _N: ...
-def numpy_to_mjd(date: np.datetime64 | _D) -> np.floating | _N:
+def numpy_to_mjd(date: np.datetime64 | _D) -> float | _N:
     r"""
     Converts a numpy datetime64 into a modified julian date.
 
@@ -1365,12 +1365,12 @@ def rv_sez_2_ijk(r_sez: _N, v_sez: _N, geo_loc: _N, time_jd: _N) -> tuple[_N, _N
 
 # %% Functions - get_sun_radec_approx
 @overload
-def get_sun_radec_approx(time_jd: float) -> tuple[np.floating, np.floating]: ...
+def get_sun_radec_approx(time_jd: float) -> tuple[float, float]: ...
 @overload
 def get_sun_radec_approx(time_jd: np.floating) -> tuple[np.floating, np.floating]: ...
 @overload
 def get_sun_radec_approx(time_jd: _N) -> tuple[_N, _N]: ...
-def get_sun_radec_approx(time_jd: _FN) -> tuple[np.floating, np.floating] | tuple[_N, _N]:
+def get_sun_radec_approx(time_jd: _FN) -> tuple[_FN, _FN]:
     r"""
     Approximates the right ascension and declination angles to the Sun for the given julian time.
 
@@ -1431,18 +1431,18 @@ def get_sun_radec_approx(time_jd: _FN) -> tuple[np.floating, np.floating] | tupl
 
 # %% Functions - get_sun_radec
 @overload
-def get_sun_radec(time_jd: float) -> tuple[np.floating, np.floating]: ...
+def get_sun_radec(time_jd: float) -> tuple[float, float]: ...
 @overload
 def get_sun_radec(time_jd: np.floating) -> tuple[np.floating, np.floating]: ...
 @overload
 def get_sun_radec(time_jd: _N) -> tuple[_N, _N]: ...
 @overload
-def get_sun_radec(time_jd: float, return_early: bool) -> tuple[np.floating, np.floating]: ...
+def get_sun_radec(time_jd: float, return_early: bool) -> tuple[float, float]: ...
 @overload
 def get_sun_radec(time_jd: np.floating, return_early: bool) -> tuple[np.floating, np.floating]: ...
 @overload
 def get_sun_radec(time_jd: _N, return_early: bool) -> tuple[_N, _N]: ...
-def get_sun_radec(time_jd: _FN, return_early: bool = False) -> tuple[np.floating, np.floating] | tuple[_N, _N]:
+def get_sun_radec(time_jd: _FN, return_early: bool = False) -> tuple[_FN, _FN]:
     r"""
     Gets the right ascension and declination angles to the Sun for the given julian time.
 
@@ -1516,7 +1516,7 @@ def get_sun_radec(time_jd: _FN, return_early: bool = False) -> tuple[np.floating
         - 4.34e-8 * T5
     )
     if return_early:
-        return (sun_true_longitude, obliquity_of_ecliptic)  # type: ignore[return-value]
+        return (sun_true_longitude, obliquity_of_ecliptic)
     # right ascension
     ra = np.mod(np.arctan2(np.cos(obliquity_of_ecliptic) * np.sin(sun_true_longitude), np.cos(sun_true_longitude)), TAU)
     # declination
@@ -1526,12 +1526,12 @@ def get_sun_radec(time_jd: _FN, return_early: bool = False) -> tuple[np.floating
 
 # %% Functions - get_sun_distance
 @overload
-def get_sun_distance(time_jd: float) -> np.floating: ...
+def get_sun_distance(time_jd: float) -> float: ...
 @overload
 def get_sun_distance(time_jd: np.floating) -> np.floating: ...
 @overload
 def get_sun_distance(time_jd: _N) -> _N: ...
-def get_sun_distance(time_jd: _FN) -> np.floating | _N:
+def get_sun_distance(time_jd: _FN) -> _FN:
     r"""
     Calculate the distance to the Sun from the Earth.
 
@@ -1574,12 +1574,12 @@ def get_sun_distance(time_jd: _FN) -> np.floating | _N:
 
 # %% Functions - get_moon_radec_approx
 @overload
-def get_moon_radec_approx(time_jd: float) -> tuple[np.floating, np.floating]: ...
+def get_moon_radec_approx(time_jd: float) -> tuple[float, float]: ...
 @overload
 def get_moon_radec_approx(time_jd: np.floating) -> tuple[np.floating, np.floating]: ...
 @overload
 def get_moon_radec_approx(time_jd: _N) -> tuple[_N, _N]: ...
-def get_moon_radec_approx(time_jd: _FN) -> tuple[np.floating, np.floating] | tuple[_N, _N]:
+def get_moon_radec_approx(time_jd: _FN) -> tuple[_FN, _FN]:
     r"""
     Approximates the right ascension and declination angles to the Moon for the given julian time.
 
@@ -1650,12 +1650,12 @@ def get_moon_radec_approx(time_jd: _FN) -> tuple[np.floating, np.floating] | tup
 
 # %% Functions - get_moon_distance
 @overload
-def get_moon_distance(time_jd: float) -> np.floating: ...
+def get_moon_distance(time_jd: float) -> float: ...
 @overload
 def get_moon_distance(time_jd: np.floating) -> np.floating: ...
 @overload
 def get_moon_distance(time_jd: _N) -> _N: ...
-def get_moon_distance(time_jd: _FN) -> np.floating | _N:
+def get_moon_distance(time_jd: _FN) -> _FN:
     r"""
     Calculate the distance to the Moon from the Earth.
 
@@ -1707,12 +1707,12 @@ def get_moon_distance(time_jd: _FN) -> np.floating | _N:
 
 # %% Functions - beta_from_oe
 @overload
-def beta_from_oe(raan: float, inclination: float, time_jd: float) -> np.floating: ...
+def beta_from_oe(raan: float, inclination: float, time_jd: float) -> float: ...
 @overload
 def beta_from_oe(raan: np.floating, inclination: np.floating, time_jd: np.floating) -> np.floating: ...
 @overload
 def beta_from_oe(raan: _N, inclination: _N, time_jd: _N) -> _N: ...
-def beta_from_oe(raan: _FN, inclination: _FN, time_jd: _FN) -> np.floating | _N:
+def beta_from_oe(raan: _FN, inclination: _FN, time_jd: _FN) -> _FN:
     r"""
     Calculates the beta angle between the sun and the orbit plane.
 
@@ -1757,27 +1757,27 @@ def beta_from_oe(raan: _FN, inclination: _FN, time_jd: _FN) -> np.floating | _N:
 
 # %% Functions - eclipse_fraction
 @overload
-def eclipse_fraction(altitude: float, beta: float) -> np.floating: ...
+def eclipse_fraction(altitude: float, beta: float) -> float: ...
 @overload
 def eclipse_fraction(altitude: float, beta: _N) -> _N: ...
 @overload
 def eclipse_fraction(altitude: _N, beta: float) -> _N: ...
 @overload
 def eclipse_fraction(altitude: _N, beta: _N) -> _N: ...
-def eclipse_fraction(altitude: _FN, beta: _FN) -> np.floating | _N:
+def eclipse_fraction(altitude: _FN, beta: _FN) -> float | _N:
     r"""
     Gets the fraction of the orbit period for which the satellite is in umbra.
 
     Parameters
     ----------
-    altitude : numpy.ndarray
+    altitude : float or numpy.ndarray
         Spacecraft altitude [m]
-    beta : numpy.ndarray
+    beta : float or numpy.ndarray
         Sun beta angle [rad]
 
     Returns
     -------
-    eclipse : numpy.ndarray
+    eclipse : float or numpy.ndarray
         Fraction of orbit period spent in Earth eclipse
 
     Notes
@@ -1809,17 +1809,17 @@ def eclipse_fraction(altitude: _FN, beta: _FN) -> np.floating | _N:
     # do the actual eclipse fraction calculation
     h = altitude[ix]
     eclipse[ix] = 1 / PI * np.arccos(np.sqrt(h**2 + 2 * Re * h) / ((Re + h) * np.cos(beta[ix])))
-    return eclipse
+    return eclipse if eclipse.ndim > 0 else eclipse.item()
 
 
 # %% earth_radius_by_latitude
 @overload
-def earth_radius_by_latitude(latitude: float) -> np.floating: ...
+def earth_radius_by_latitude(latitude: float) -> float: ...
 @overload
 def earth_radius_by_latitude(latitude: np.floating) -> np.floating: ...
 @overload
 def earth_radius_by_latitude(latitude: _N) -> _N: ...
-def earth_radius_by_latitude(latitude: _FN) -> np.floating | _N:
+def earth_radius_by_latitude(latitude: _FN) -> _FN:
     r"""
     Calculates the Earth radius at the given latitude for an ellipsoidal Earth.
 

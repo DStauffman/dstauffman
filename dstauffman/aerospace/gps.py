@@ -252,10 +252,10 @@ def get_prn_bits(sat: int) -> tuple[int, int]:
 
 # %% Functions - correlate_prn
 @overload
-def correlate_prn(prn1: _I, prn2: _I, shift: int, form: Literal["zero-one", "one-one"]) -> np.floating: ...
+def correlate_prn(prn1: _I, prn2: _I, shift: int, form: Literal["zero-one", "one-one"]) -> float: ...
 @overload
 def correlate_prn(prn1: _I, prn2: _I, shift: _I, form: Literal["zero-one", "one-one"]) -> _N: ...
-def correlate_prn(prn1: _I, prn2: _I, shift: int | _I, form: Literal["zero-one", "one-one"]) -> np.floating | _N:
+def correlate_prn(prn1: _I, prn2: _I, shift: int | _I, form: Literal["zero-one", "one-one"]) -> float | _N:
     r"""
     Correlates two PRN codes with an optional shift.
 
@@ -319,7 +319,7 @@ def correlate_prn(prn1: _I, prn2: _I, shift: int | _I, form: Literal["zero-one",
 
         # scale correlation by number of samples
         cor[i] = temp / 1023
-    return cor if shift.ndim > 0 else cor[0]
+    return cor if shift.ndim > 0 else cor.item()
 
 
 # %% Functions - generate_prn

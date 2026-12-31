@@ -1073,7 +1073,7 @@ def _calc_cosmax(jacobian: _M, innovs: _N, gradient: _M) -> float:
     # a length of zero means a perfect fit or a parameter with no effect, where the gradient is also zero
     lengths = norm(jacobian, axis=0) * norm(innovs)
     lengths[lengths == 0] = 1.0
-    return float(np.max(np.abs(gradient) / lengths))
+    return np.max(np.abs(gradient) / lengths).item()  # type: ignore[no-any-return]
 
 
 # %% _check_for_convergence

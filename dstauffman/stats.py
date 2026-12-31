@@ -28,18 +28,22 @@ if TYPE_CHECKING:
 
 
 # %% Functions - convert_annual_to_monthly_probability
-def convert_annual_to_monthly_probability(annual: _N) -> _N:
+@overload
+def convert_annual_to_monthly_probability(annual: float) -> float: ...
+@overload
+def convert_annual_to_monthly_probability(annual: _N) -> _N: ...
+def convert_annual_to_monthly_probability(annual: float | _N) -> float | _N:
     r"""
     Convert a given annual probability into the equivalent monthly one.
 
     Parameters
     ----------
-    annual : numpy.ndarray
+    annual : float or numpy.ndarray
         annual probabilities, 0 <= annual <= 1
 
     Returns
     -------
-    monthly : numpy.ndarray
+    monthly : float or numpy.ndarray
         equivalent monthly probabilities, 0 <= monthly <= 1
 
     Raises
@@ -68,24 +72,28 @@ def convert_annual_to_monthly_probability(annual: _N) -> _N:
     if np.any(annual > 1.0):
         raise ValueError("annual must be <= 1")
     # convert to equivalent probability and return result
-    out = np.full(annual.shape, -np.inf)
+    out = np.full(np.shape(annual), -np.inf)
     monthly = 1.0 - np.exp(np.log(1.0 - annual, out=out, where=annual != 1.0) / MONTHS_PER_YEAR)
     return monthly
 
 
 # %% Functions - convert_monthly_to_annual_probability
-def convert_monthly_to_annual_probability(monthly: _N) -> _N:
+@overload
+def convert_monthly_to_annual_probability(monthly: float) -> float: ...
+@overload
+def convert_monthly_to_annual_probability(monthly: _N) -> _N: ...
+def convert_monthly_to_annual_probability(monthly: float | _N) -> float | _N:
     r"""
     Convert a given monthly probability into the equivalent annual one.
 
     Parameters
     ----------
-    monthly : numpy.ndarray
+    monthly : float or numpy.ndarray
         equivalent monthly probabilities, 0 <= monthly <= 1
 
     Returns
     -------
-    annual : numpy.ndarray
+    annual : float or numpy.ndarray
         annual probabilities, 0 <= annual <= 1
 
     Raises
@@ -181,8 +189,8 @@ def prob_to_rate(prob: float | _N, time: float = 1) -> float | _N:
             rate = abs(rate)
     else:
         rate = np.abs(rate, out=rate, where=rate == 0.0)
-    if not was_numpy and rate.size == 1:
-        return float(rate)
+    if not was_numpy and rate.ndim == 0:
+        return rate.item()
     return rate
 
 

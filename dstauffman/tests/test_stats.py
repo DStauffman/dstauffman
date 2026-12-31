@@ -42,6 +42,11 @@ class Test_convert_annual_to_monthly_probability(unittest.TestCase):
     def test_scalar(self) -> None:
         monthly = dcs.convert_annual_to_monthly_probability(self.annuals[5])
         self.assertAlmostEqual(monthly, self.monthly[5])
+        monthly = dcs.convert_annual_to_monthly_probability(float(self.annuals[5]))
+        self.assertIsInstance(monthly, float)
+        self.assertAlmostEqual(monthly, self.monthly[5])
+        self.assertEqual(dcs.convert_annual_to_monthly_probability(0), 0.0)
+        self.assertEqual(dcs.convert_annual_to_monthly_probability(1), 1.0)
 
     def test_lt_zero(self) -> None:
         with self.assertRaises(ValueError):
@@ -115,6 +120,7 @@ class Test_prob_to_rate(unittest.TestCase):
     Tests the prob_to_rate function with the following cases:
         convert a vector from monthly to annual
         convert a scalar
+        convert a list with a single item
         convert a number less than zero (raise error)
         convert a number greater than one (raise error)
         convert a vector from monthly to annual and then back
@@ -138,6 +144,12 @@ class Test_prob_to_rate(unittest.TestCase):
         self.assertEqual(rate, np.inf)
         rate = dcs.prob_to_rate(0)
         self.assertEqual(rate, 0.0)
+        self.assertIs(type(rate), float)
+
+    def test_single_item_list(self) -> None:
+        for prob in (0.0, 0.5):
+            rate = dcs.prob_to_rate([prob], self.time)  # type: ignore[call-overload]
+            np.testing.assert_array_equal(rate, np.array([dcs.prob_to_rate(prob, self.time)]), strict=True)
 
     def test_lt_zero(self) -> None:
         with self.assertRaises(ValueError):

@@ -524,7 +524,7 @@ class Test_aerospace_rv_2_oe(unittest.TestCase):
         for key in self.floats:
             self.assertIsInstance(getattr(elements1, key)[()], np.float64, f"Bad key: {key}")
         for key in self.enums:
-            self.assertEqual(getattr(elements1, key), space.OrbitType.elliptic, f"Bad key: {key}")
+            self.assertIs(getattr(elements1, key), space.OrbitType.elliptic, f"Bad key: {key}")
         for key in self.bools:
             self.assertIsInstance(getattr(elements1, key)[()], np.bool_, f"Bad key: {key}")
         for key in self.dates:

@@ -297,8 +297,8 @@ def plot_map(
             cbar_data = color_by[1]
             cbar_cmap = ColorMap(
                 colormap="autumn_r" if cbar_colormap is None else cbar_colormap,
-                low=float(np.nanmin(cbar_data)),
-                high=float(np.nanmax(cbar_data)),
+                low=np.nanmin(cbar_data).item(),
+                high=np.nanmax(cbar_data).item(),
             )
             colors = tuple(cbar_cmap.get_color(x) for x in cbar_data)
         else:
@@ -555,8 +555,8 @@ def plot_map_3d(
             cbar_data = color_by[1]
             cbar_cmap = ColorMap(
                 colormap="autumn_r" if cbar_colormap is None else cbar_colormap,
-                low=float(np.nanmin(cbar_data)),
-                high=float(np.nanmax(cbar_data)),
+                low=np.nanmin(cbar_data).item(),
+                high=np.nanmax(cbar_data).item(),
             )
             colors = tuple(cbar_cmap.get_color(x) for x in cbar_data)
         else:

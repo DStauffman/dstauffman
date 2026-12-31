@@ -183,7 +183,7 @@ class Test_aerospace_correlate_prn(unittest.TestCase):
         exp = space.correlate_prn(prn, prn, np.array([0, 5]), "zero-one")
         for i, shift in enumerate((0, 5)):
             cor = space.correlate_prn(prn, prn, shift, "zero-one")
-            self.assertEqual(np.ndim(cor), 0)
+            self.assertIs(type(cor), float)
             self.assertEqual(cor, exp[i])
 
     def test_bad_form(self) -> None:

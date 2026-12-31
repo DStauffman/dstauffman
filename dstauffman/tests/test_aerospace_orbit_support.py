@@ -993,13 +993,13 @@ class Test_aerospace_get_sun_radec(unittest.TestCase):
 
     def test_nominal(self) -> None:
         ra, dec = space.get_sun_radec(self.time_jd)
-        self.assertAlmostEqual(ra, 1.5557002786752125, 14)  # type: ignore[misc]
-        self.assertAlmostEqual(dec, 0.4090272497793529, 14)  # type: ignore[misc]
+        self.assertAlmostEqual(ra, 1.5557002786752125, 14)
+        self.assertAlmostEqual(dec, 0.4090272497793529, 14)
 
     def test_return_early(self) -> None:
         Ls, ob = space.get_sun_radec(self.time_jd, return_early=True)
-        self.assertAlmostEqual(Ls, 1.5569456630415757, 14)  # type: ignore[misc]
-        self.assertAlmostEqual(ob, 0.40906883260993276, 14)  # type: ignore[misc]
+        self.assertAlmostEqual(Ls, 1.5569456630415757, 14)
+        self.assertAlmostEqual(ob, 0.40906883260993276, 14)
 
     def test_published(self) -> None:
         # 1992-10-13T00:00:00 from Meeus, Astronomical Algorithms, Example 25.a (which includes 0.001 deg of aberration)
@@ -1033,9 +1033,9 @@ class Test_aerospace_get_sun_distance(unittest.TestCase):
 
     def test_nominal(self) -> None:
         sun_dist_jan = space.get_sun_distance(self.time_jd_jan)
-        self.assertAlmostEqual(sun_dist_jan, self.dist_jan, self.limit)  # type: ignore[misc]
+        self.assertAlmostEqual(sun_dist_jan, self.dist_jan, self.limit)
         sun_dist_jul = space.get_sun_distance(self.time_jd_jul)
-        self.assertAlmostEqual(sun_dist_jul, self.dist_jul, self.limit)  # type: ignore[misc]
+        self.assertAlmostEqual(sun_dist_jul, self.dist_jul, self.limit)
 
     def test_vectorized(self) -> None:
         sun_dist = space.get_sun_distance(np.array([self.time_jd_jan, self.time_jd_jul]))
@@ -1122,18 +1122,18 @@ class Test_aerospace_beta_from_oe(unittest.TestCase):
     def test_in_plane(self) -> None:
         # polar orbit with the node pointed at the Sun
         beta = space.beta_from_oe(self.ra, np.float64(pi / 2), np.float64(self.time_jd))
-        self.assertAlmostEqual(beta, 0.0, 14)  # type: ignore[misc]
+        self.assertAlmostEqual(beta, 0.0, 14)
 
     def test_near_normal(self) -> None:
         # orbit normal pointed 0.1 radians away from the Sun
         beta = space.beta_from_oe(self.ra + pi / 2, pi / 2 - self.dec + 0.1, np.float64(self.time_jd))
-        self.assertAlmostEqual(beta, pi / 2 - 0.1, 12)  # type: ignore[misc]
+        self.assertAlmostEqual(beta, pi / 2 - 0.1, 12)
 
     def test_normal(self) -> None:
         # orbit normal pointed at the Sun
         # round-off can give a sine slightly larger than one, which should not be a NaN
         beta = space.beta_from_oe(self.ra + pi / 2, pi / 2 - self.dec, np.float64(self.time_jd))
-        self.assertAlmostEqual(beta, pi / 2, 7)  # type: ignore[misc]
+        self.assertAlmostEqual(beta, pi / 2, 7)
 
     def test_vectorized(self) -> None:
         # compare to the dot product of the orbit normal and the Sun vector
@@ -1166,7 +1166,8 @@ class Test_aerospace_eclipse_fraction(unittest.TestCase):
 
     def test_nominal(self) -> None:
         fe = space.eclipse_fraction(self.altitude, self.beta)
-        self.assertAlmostEqual(fe, self.exp, 14)  # type: ignore[misc]
+        self.assertIs(type(fe), float)
+        self.assertAlmostEqual(fe, self.exp, 14)
 
     def test_bad_values(self) -> None:
         altitude = np.array([self.altitude, np.nan, -1000000.0])
@@ -1184,6 +1185,8 @@ class Test_aerospace_eclipse_fraction(unittest.TestCase):
     def test_no_eclipse(self) -> None:
         fe = space.eclipse_fraction(np.array([4.0e5, 4.0e5]), np.array([pi / 2, -pi / 2]))
         np.testing.assert_array_equal(fe, np.zeros(2))
+        self.assertEqual(space.eclipse_fraction(4.0e5, pi / 2), 0.0)
+        self.assertTrue(np.isnan(space.eclipse_fraction(-1.0, 0.0)))
 
     def test_vector_altitude(self) -> None:
         fe = space.eclipse_fraction(np.array([self.altitude, self.altitude]), self.beta)

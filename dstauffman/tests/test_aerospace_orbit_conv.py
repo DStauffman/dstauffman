@@ -72,7 +72,7 @@ class Test_aerospace_anomaly_eccentric_2_mean(unittest.TestCase):
 
     def test_nominal(self) -> None:
         M = space.anomaly_eccentric_2_mean(self.E2, self.e2)
-        self.assertAlmostEqual(M, self.exp2, 14)  # type: ignore[misc]
+        self.assertAlmostEqual(M, self.exp2, 14)
 
     def test_vector1(self) -> None:
         E = np.array([self.E1, self.E2])
@@ -107,7 +107,7 @@ class Test_aerospace_anomaly_eccentric_2_mean(unittest.TestCase):
         with patch("dstauffman.aerospace.orbit_conv.logger") as mock_logger:
             M = space.anomaly_eccentric_2_mean(self.E2 + 2 * np.pi, self.e2)
         mock_logger.log.assert_called_with(LogLevel.L6, "The eccentric anomaly was outside the range of 0 to 2*pi")
-        self.assertAlmostEqual(M, self.exp2, 14)  # type: ignore[misc]
+        self.assertAlmostEqual(M, self.exp2, 14)
 
 
 # %% aerospace.anomaly_eccentric_2_true
@@ -129,7 +129,7 @@ class Test_aerospace_anomaly_eccentric_2_true(unittest.TestCase):
 
     def test_nominal(self) -> None:
         nu = space.anomaly_eccentric_2_true(self.E2, self.e2)
-        self.assertAlmostEqual(nu, self.exp2, 14)  # type: ignore[misc]
+        self.assertAlmostEqual(nu, self.exp2, 14)
 
     def test_vector1(self) -> None:
         E = np.array([self.E1, self.E2])
@@ -164,12 +164,12 @@ class Test_aerospace_anomaly_eccentric_2_true(unittest.TestCase):
         with patch("dstauffman.aerospace.orbit_conv.logger") as mock_logger:
             nu = space.anomaly_eccentric_2_true(self.E2 + 2 * np.pi, self.e2)
         mock_logger.log.assert_called_with(LogLevel.L6, "The eccentric anomaly was outside the range of 0 to 2*pi")
-        self.assertAlmostEqual(nu, self.exp2, 14)  # type: ignore[misc]
+        self.assertAlmostEqual(nu, self.exp2, 14)
 
     def test_after_apoapsis(self) -> None:
         # orbits are symmetric
         nu = space.anomaly_eccentric_2_true(2 * np.pi - self.E2, self.e2)
-        self.assertAlmostEqual(nu, 2 * np.pi - self.exp2, 14)  # type: ignore[misc]
+        self.assertAlmostEqual(nu, 2 * np.pi - self.exp2, 14)
         out = space.anomaly_eccentric_2_true(np.array([self.E2, 2 * np.pi - self.E2]), self.e2)
         np.testing.assert_allclose(out, [self.exp2, 2 * np.pi - self.exp2], rtol=0.0, atol=1e-14)
 
@@ -305,7 +305,7 @@ class Test_aerospace_anomaly_mean_2_eccentric(unittest.TestCase):
         with patch("dstauffman.aerospace.orbit_conv.logger") as mock_logger:
             E = space.anomaly_mean_2_eccentric(self.M2 + 2 * np.pi, self.e2)
         mock_logger.log.assert_called_once_with(LogLevel.L6, "The mean anomaly was outside the range of 0 to 2*pi")
-        self.assertAlmostEqual(E, self.exp2, 12)  # type: ignore[misc]
+        self.assertAlmostEqual(E, self.exp2, 12)
 
     def test_invalid_eccentricity(self) -> None:
         with self.assertRaises(ValueError):
@@ -394,8 +394,8 @@ class Test_aerospace_anomaly_mean_2_true(unittest.TestCase):
                 self.assertAlmostEqual(space.anomaly_mean_2_true(M, self.e), exp, 12)
 
     def test_apsides(self) -> None:
-        self.assertAlmostEqual(space.anomaly_mean_2_true(0.0, 0.3), 0.0, 12)  # type: ignore[misc]
-        self.assertAlmostEqual(space.anomaly_mean_2_true(np.pi, 0.3), np.pi, 12)  # type: ignore[misc]
+        self.assertAlmostEqual(space.anomaly_mean_2_true(0.0, 0.3), 0.0, 12)
+        self.assertAlmostEqual(space.anomaly_mean_2_true(np.pi, 0.3), np.pi, 12)
 
     def test_vectorized(self) -> None:
         nu = space.anomaly_mean_2_true(self.M, self.e)
@@ -443,7 +443,7 @@ class Test_aerospace_anomaly_true_2_eccentric(unittest.TestCase):
 
     def test_apsides(self) -> None:
         self.assertEqual(space.anomaly_true_2_eccentric(0.0, 0.3), 0.0)
-        self.assertAlmostEqual(space.anomaly_true_2_eccentric(np.pi, 0.3), np.pi, 14)  # type: ignore[misc]
+        self.assertAlmostEqual(space.anomaly_true_2_eccentric(np.pi, 0.3), np.pi, 14)
 
     def test_vectorized(self) -> None:
         out = space.anomaly_true_2_eccentric(self.nu, self.e)
@@ -528,7 +528,7 @@ class Test_aerospace_anomaly_true_2_mean(unittest.TestCase):
 
     def test_apsides(self) -> None:
         self.assertEqual(space.anomaly_true_2_mean(0.0, 0.3), 0.0)
-        self.assertAlmostEqual(space.anomaly_true_2_mean(np.pi, 0.3), np.pi, 14)  # type: ignore[misc]
+        self.assertAlmostEqual(space.anomaly_true_2_mean(np.pi, 0.3), np.pi, 14)
 
     def test_vectorized(self) -> None:
         out = space.anomaly_true_2_mean(self.nu, self.e)
@@ -615,7 +615,7 @@ class Test_aerospace_period_2_semimajor(unittest.TestCase):
 
     def test_nominal(self) -> None:
         # by hand, using a = 4 and mu = 1, thus n = 1/8 and the period is 16*pi
-        self.assertAlmostEqual(space.period_2_semimajor(16.0 * space.PI, 1.0), 4.0, 13)  # type: ignore[misc]
+        self.assertAlmostEqual(space.period_2_semimajor(16.0 * space.PI, 1.0), 4.0, 13)
 
     def test_geostationary(self) -> None:
         # published values are a period of 86164.0905 seconds and a semi-major axis of 42164.17 km
@@ -648,7 +648,7 @@ class Test_aerospace_semimajor_2_mean_motion(unittest.TestCase):
 
     def test_nominal(self) -> None:
         # by hand, using a = 4 and mu = 1, thus n = 1/8 and the period is 16*pi
-        self.assertAlmostEqual(space.semimajor_2_mean_motion(4.0, 1.0), 0.125, 13)  # type: ignore[misc]
+        self.assertAlmostEqual(space.semimajor_2_mean_motion(4.0, 1.0), 0.125, 13)
 
     def test_geostationary(self) -> None:
         # published values are a period of 86164.0905 seconds and a semi-major axis of 42164.17 km
@@ -681,7 +681,7 @@ class Test_aerospace_semimajor_2_period(unittest.TestCase):
 
     def test_nominal(self) -> None:
         # by hand, using a = 4 and mu = 1, thus n = 1/8 and the period is 16*pi
-        self.assertAlmostEqual(space.semimajor_2_period(4.0, 1.0), 16.0 * space.PI, 13)  # type: ignore[misc]
+        self.assertAlmostEqual(space.semimajor_2_period(4.0, 1.0), 16.0 * space.PI, 13)
 
     def test_geostationary(self) -> None:
         # published values are a period of 86164.0905 seconds and a semi-major axis of 42164.17 km

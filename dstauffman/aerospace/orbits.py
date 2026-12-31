@@ -522,7 +522,7 @@ def rv_2_oe(r: _N, v: _N, mu: _FN = 1.0, unit: bool = False, precision: float = 
      P          = 0.0
      lo         = 0.0
      T          = 6.283185307179586
-     type       = 1
+     type       = OrbitType.elliptic: 1
      equatorial = True
      circular   = True
      t          = NaT
@@ -649,7 +649,7 @@ def rv_2_oe(r: _N, v: _N, mu: _FN = 1.0, unit: bool = False, precision: float = 
     elements.P          = P
     elements.lo         = lo
     elements.equatorial = equatorial
-    elements.type       = orbit_type if num > 1 or num == 0 else orbit_type[0]
+    elements.type       = orbit_type if num > 1 or num == 0 else OrbitType(orbit_type.item())
     elements.T          = T
     elements.circular   = circular
     # fmt: on
