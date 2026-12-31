@@ -122,6 +122,8 @@ class Test_run_pytests(unittest.TestCase):
         Application already exists
         With Failures
         Without Qt
+        Additional options
+        In parallel (x2 - given number, all cores)
     """
 
     def setUp(self) -> None:
@@ -178,6 +180,34 @@ class Test_run_pytests(unittest.TestCase):
     def test_no_qt(self) -> None:
         self.assertEqual(self._run(display=False, have_qt=False), ReturnCodes.clean)
         self.qapp.assert_not_called()
+
+    @patch("dstauffman.repos.pytest.main", return_value=0)
+    def test_options(self, mock_main: MagicMock) -> None:
+        self.assertEqual(dcs.run_pytests(self.folder, "-k", "name", plugins=[]), ReturnCodes.clean)
+        mock_main.assert_called_once_with([str(self.folder), "-rfEsP", "-k", "name"], plugins=[])
+
+    def test_parallel(self) -> None:
+        expected = [str(self.folder), "-rfEsP", "-x", "-n", "4", "--dist", "loadfile"]
+        for platform in (None, "minimal"):
+            with (
+                self.subTest(platform=platform),
+                patch.dict(os.environ),
+                patch.dict(sys.modules, {"qtpy": MagicMock(), "qtpy.QtWidgets": SimpleNamespace(QApplication=self.qapp)}),
+                patch("dstauffman.repos.pytest.main", return_value=0) as mock_main,
+            ):
+                os.environ.pop("QT_QPA_PLATFORM", None)
+                if platform is not None:
+                    os.environ["QT_QPA_PLATFORM"] = platform
+                self.assertEqual(dcs.run_pytests(self.folder, "-x", num_workers=4), ReturnCodes.clean)
+                mock_main.assert_called_once_with(expected)
+                # the other processes get this from the environment
+                self.assertEqual(os.environ["QT_QPA_PLATFORM"], platform or "offscreen")
+
+    @patch.dict(os.environ)
+    @patch("dstauffman.repos.pytest.main", return_value=0)
+    def test_all_cores(self, mock_main: MagicMock) -> None:
+        self.assertEqual(dcs.run_pytests(self.folder, num_workers=-1), ReturnCodes.clean)
+        mock_main.assert_called_once_with([str(self.folder), "-rfEsP", "-n", "auto", "--dist", "loadfile"])
 
 
 # %% run_coverage

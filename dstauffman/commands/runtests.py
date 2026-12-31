@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import doctest
+from importlib.util import find_spec
 import os
 from pathlib import Path
 import platform
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
         library: str | None
         coverage: bool
         cov_file: str | None
+        num_workers: int | None
 
     class _ArgsCoverage(Protocol):
         no_report: bool
@@ -65,7 +67,7 @@ def parse_tests(input_args: list[str]) -> argparse.Namespace:
     >>> input_args = []
     >>> args = parse_tests(input_args)
     >>> print(args)
-    Namespace(docstrings=False, unittest=False, verbose=False, library=None, coverage=False, cov_file=None)
+    Namespace(docstrings=False, unittest=False, verbose=False, library=None, coverage=False, cov_file=None, num_workers=None)
 
     """
     parser = argparse.ArgumentParser(prog="dcs tests", description="Runs all the built-in unit tests.")
@@ -82,7 +84,13 @@ def parse_tests(input_args: list[str]) -> argparse.Namespace:
 
     parser.add_argument("--cov_file", type=str, nargs="?", help="File to output the coverage results to.")
 
+    parser.add_argument(
+        "-n", "--num_workers", type=int, help="Number of processes to run in parallel, or -1 for all cores, needs pytest-xdist."
+    )
+
     args = parser.parse_args(input_args)
+    if args.num_workers is not None and args.num_workers < 1 and args.num_workers != -1:
+        parser.error("the number of workers must be at least 1, or -1 to use all of the cores")
     return args
 
 
@@ -95,7 +103,12 @@ def execute_tests(args: _ArgsRunTests) -> int:
     ----------
     args : class argparse.Namespace, with fields:
         .docstrings : bool
+        .unittest : bool
         .verbose : bool
+        .library : str or None
+        .coverage : bool
+        .cov_file : str or None
+        .num_workers : int or None
 
     Returns
     -------
@@ -110,19 +123,31 @@ def execute_tests(args: _ArgsRunTests) -> int:
     --------
     >>> from dstauffman.commands import execute_tests
     >>> from argparse import Namespace
-    >>> args = Namespace(coverage=None, cov_file=None, docstrings=False, library=None, unittest=False, verbose=False)
+    >>> args = Namespace(
+    ...     coverage=False, cov_file=None, docstrings=False, library=None, num_workers=None, unittest=False, verbose=False
+    ... )
     >>> execute_tests(args)  # doctest: +SKIP
 
     """
     # alias options
     # fmt: off
-    coverage   = args.coverage
-    cov_file   = Path(args.cov_file) if args.cov_file is not None else args.cov_file
-    docstrings = args.docstrings
-    library    = args.library
-    verbose    = args.verbose
-    use_pytest = not args.unittest
+    coverage    = args.coverage
+    cov_file    = Path(args.cov_file) if args.cov_file is not None else args.cov_file
+    docstrings  = args.docstrings
+    library     = args.library
+    num_workers = args.num_workers
+    verbose     = args.verbose
+    use_pytest  = not args.unittest
     # fmt: on
+
+    # check that the tests can be run in parallel
+    if num_workers is not None:
+        if docstrings or coverage or not use_pytest:
+            print("Running in parallel only works with pytest, and not with the coverage, docstrings or unittest options.")
+            return ReturnCodes.bad_command
+        if find_spec("xdist") is None:
+            print("Running in parallel needs the pytest-xdist library, please install it first.")
+            return ReturnCodes.bad_command
 
     # get test location information
     if library is None:
@@ -139,7 +164,10 @@ def execute_tests(args: _ArgsRunTests) -> int:
         return_code = run_docstrings(files, verbose=verbose)
     elif use_pytest:
         # run the unittests using pytest, with or without coverage
-        return_code = run_coverage(folder, cov_file=cov_file, report=False) if coverage else run_pytests(folder)  # ["-n", "auto"]  # fmt: skip
+        if coverage:
+            return_code = run_coverage(folder, cov_file=cov_file, report=False)
+        else:
+            return_code = run_pytests(folder, num_workers=num_workers)
     else:
         if coverage:
             print("Unable to run coverage with the unittest tool, please try pytest instead.")

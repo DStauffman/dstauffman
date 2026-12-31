@@ -99,7 +99,9 @@ class Test_parse_wrapper(unittest.TestCase):
         self.assertEqual(command, "tests")
         self.assertEqual(
             parsed_args,
-            argparse.Namespace(docstrings=True, unittest=False, verbose=True, library=None, coverage=False, cov_file=None),
+            argparse.Namespace(
+                docstrings=True, unittest=False, verbose=True, library=None, coverage=False, cov_file=None, num_workers=None
+            ),
         )
 
     def test_help1(self) -> None:
@@ -123,7 +125,9 @@ class Test_parse_commands(unittest.TestCase):
         parsed_args = dcs.parse_commands("tests", ["-dv"])
         self.assertEqual(
             parsed_args,
-            argparse.Namespace(docstrings=True, unittest=False, verbose=True, library=None, coverage=False, cov_file=None),
+            argparse.Namespace(
+                docstrings=True, unittest=False, verbose=True, library=None, coverage=False, cov_file=None, num_workers=None
+            ),
         )
 
     def test_bad_command(self) -> None:

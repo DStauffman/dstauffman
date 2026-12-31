@@ -34,20 +34,22 @@ class Test_commands_parse_tests(unittest.TestCase):
         Unittest
         Coverage
         Coverage file
+        Number of workers (x2 - nominal and all cores, bad values)
         Long names, all together
         Bad option
     """
 
     def setUp(self) -> None:
         # fmt: off
-        self.folder              = dcs.get_root_dir()
-        self.expected            = argparse.Namespace()
-        self.expected.docstrings = False
-        self.expected.unittest   = False
-        self.expected.verbose    = False
-        self.expected.library    = None
-        self.expected.coverage   = False
-        self.expected.cov_file   = None
+        self.folder               = dcs.get_root_dir()
+        self.expected             = argparse.Namespace()
+        self.expected.docstrings  = False
+        self.expected.unittest    = False
+        self.expected.verbose     = False
+        self.expected.library     = None
+        self.expected.coverage    = False
+        self.expected.cov_file    = None
+        self.expected.num_workers = None
         # fmt: on
 
     def test_nominal(self) -> None:
@@ -84,6 +86,21 @@ class Test_commands_parse_tests(unittest.TestCase):
         args = commands.parse_tests(["--cov_file", "custom.coverage"])
         self.assertEqual(args, self.expected)
 
+    def test_num_workers(self) -> None:
+        for option in ("-n", "--num_workers"):
+            for num_workers in (4, -1):
+                with self.subTest(option=option, num_workers=num_workers):
+                    self.expected.num_workers = num_workers
+                    args = commands.parse_tests([option, str(num_workers)])
+                    self.assertEqual(args, self.expected)
+
+    def test_bad_num_workers(self) -> None:
+        for num_workers in ("0", "-2"):
+            with self.subTest(num_workers=num_workers):
+                with redirect_stderr(io.StringIO()) as output, self.assertRaises(SystemExit):
+                    commands.parse_tests(["-n", num_workers])
+                self.assertIn("the number of workers must be at least 1, or -1", output.getvalue())
+
     def test_long_names(self) -> None:
         self.expected.docstrings = True
         self.expected.unittest = True
@@ -111,6 +128,7 @@ class Test_commands_execute_tests(unittest.TestCase):
         Coverage (with and without a specified file)
         Unittest (with verbose, and with a library)
         Unittest with coverage
+        Number of workers (x3 - nominal, bad options, missing library)
         Return codes
     """
 
@@ -121,7 +139,7 @@ class Test_commands_execute_tests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.folder = dcs.get_root_dir()
         self.args = argparse.Namespace(
-            docstrings=False, unittest=False, verbose=False, library=None, coverage=False, cov_file=None
+            docstrings=False, unittest=False, verbose=False, library=None, coverage=False, cov_file=None, num_workers=None
         )
         self.patch_args = {
             "folder": self.folder,
@@ -137,14 +155,14 @@ class Test_commands_execute_tests(unittest.TestCase):
     @patch("dstauffman.commands.runtests.run_pytests")
     def test_nominal(self, mocker: Mock) -> None:
         commands.execute_tests(self.args)
-        mocker.assert_called_once_with(self.folder)
+        mocker.assert_called_once_with(self.folder, num_workers=None)
 
     @patch("dstauffman.commands.runtests.run_pytests")
     def test_verbose(self, mocker: Mock) -> None:
         self.args.verbose = True
         commands.execute_tests(self.args)
         # Note: this doesn't add anything with pytest
-        mocker.assert_called_once_with(self.folder)
+        mocker.assert_called_once_with(self.folder, num_workers=None)
 
     @patch("dstauffman.commands.runtests.run_docstrings")
     def test_docstrings(self, mocker: Mock) -> None:
@@ -170,7 +188,7 @@ class Test_commands_execute_tests(unittest.TestCase):
         pos_args, kwargs = mocker.call_args
         self.assertEqual(len(pos_args), 1)
         self.assertTrue(str(pos_args[0]).endswith("other_folder"))
-        self.assertEqual(kwargs, {})
+        self.assertEqual(kwargs, {"num_workers": None})
 
     @patch("dstauffman.commands.runtests.run_coverage")
     def test_coverage(self, mocker: Mock) -> None:
@@ -237,6 +255,42 @@ class Test_commands_execute_tests(unittest.TestCase):
         self.assertEqual(ctx.get_output(), "Unable to run coverage with the unittest tool, please try pytest instead.")
         mock_unittests.assert_not_called()
         mock_coverage.assert_not_called()
+
+    @patch("dstauffman.commands.runtests.find_spec")
+    @patch("dstauffman.commands.runtests.run_pytests")
+    def test_num_workers(self, mock_pytests: Mock, mock_find: Mock) -> None:
+        self.args.num_workers = 4
+        return_code = commands.execute_tests(self.args)
+        self.assertEqual(return_code, mock_pytests.return_value)
+        mock_find.assert_called_once_with("xdist")
+        mock_pytests.assert_called_once_with(self.folder, num_workers=4)
+
+    @patch("dstauffman.commands.runtests.run_unittests")
+    @patch("dstauffman.commands.runtests.run_docstrings")
+    @patch("dstauffman.commands.runtests.run_coverage")
+    def test_num_workers_bad_options(self, *mocks: Mock) -> None:
+        self.args.num_workers = 4
+        for option in ("coverage", "docstrings", "unittest"):
+            args = argparse.Namespace(**vars(self.args))
+            setattr(args, option, True)
+            with self.subTest(option=option):
+                with capture_output() as ctx:
+                    return_code = commands.execute_tests(args)
+                self.assertEqual(return_code, ReturnCodes.bad_command)
+                self.assertTrue(ctx.get_output().startswith("Running in parallel only works with pytest"))
+        for mocker in mocks:
+            mocker.assert_not_called()
+
+    @patch("dstauffman.commands.runtests.find_spec", return_value=None)
+    @patch("dstauffman.commands.runtests.run_pytests")
+    def test_num_workers_missing_library(self, mock_pytests: Mock, mock_find: Mock) -> None:
+        self.args.num_workers = 4
+        with capture_output() as ctx:
+            return_code = commands.execute_tests(self.args)
+        self.assertEqual(return_code, ReturnCodes.bad_command)
+        self.assertEqual(ctx.get_output(), "Running in parallel needs the pytest-xdist library, please install it first.")
+        mock_find.assert_called_once_with("xdist")
+        mock_pytests.assert_not_called()
 
     def test_return_codes(self) -> None:
         for option, func in (

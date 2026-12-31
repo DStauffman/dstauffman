@@ -40,6 +40,7 @@
 * Fixed the Kalman filter plots for skipped active states, missing fields, and the wrong units, sigmas or titles.
 * Fixed many cases with missing, empty or single inputs in the other plotting functions, and in saving figures to PDF files.
 * Fixed crashes when there is no usable display, and added support for displays on macOS and Wayland.
+* Added the `-n` option to `dcs tests` to run them in parallel using `pytest-xdist`, and fixed `run_pytests` for more than one additional option.
 * Fixed `dcs tests` to use the verbose option, and `execute` to use the given `env` values.
 * Fixed the built package, which couldn't be imported, and importing jax after `slog`.
 * Corrected and filled in the missing parts of the docstrings.

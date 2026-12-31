@@ -47,7 +47,7 @@ aiml = ["jax>=0.10.0", "keras>=3.4", "scipy>=1.13"]
 [dependency-groups]
 spyder = ["spyder-kernels>=2.4"]
 static = ["dstauffman[numeric]", "black>=26.0", "mypy>=2.5", "pandas-stubs>=2.0", "pylint>=4.1", "pylint-exit>=1.2", "PySide6>=6.12", "ruff>=0.17.0", "scipy-stubs>=1.15", "ty>=1.5"]
-test = ["pytest>=7.4", "pytest-cov>=4.0"]
+test = ["pytest>=7.4", "pytest-cov>=4.0", "pytest-xdist>=3.0"]
 
 [project.urls]
 Repository = "https://github.com/DStauffman/dstauffman"

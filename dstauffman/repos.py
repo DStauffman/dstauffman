@@ -126,7 +126,7 @@ def run_unittests(names: str, verbose: bool = False) -> int:
 
 
 # %% run_pytests
-def run_pytests(folder: Path, *args: str, **kwargs: Any) -> int:
+def run_pytests(folder: Path, *args: str, num_workers: int | None = None, **kwargs: Any) -> int:
     r"""
     Runs all the unittests using pytest as the runner instead of unittest.
 
@@ -134,8 +134,11 @@ def run_pytests(folder: Path, *args: str, **kwargs: Any) -> int:
     ----------
     folder : class pathlib.Path
         Folder to process for test cases
-    *args : Any
-        Additional position arguments to pass to pytest.main
+    *args : str
+        Additional command line options to pass to pytest
+    num_workers : int, optional
+        Number of processes to run the tests in parallel, or -1 to use all of the available cores, which needs the
+        pytest-xdist library, default is to not run in parallel
     **kwargs : dict
         Additional keyword arguments to pass to pytest.main
 
@@ -151,6 +154,12 @@ def run_pytests(folder: Path, *args: str, **kwargs: Any) -> int:
     >>> return_code = run_pytests(folder)  # doctest: +SKIP
 
     """
+    options = [str(folder), "-rfEsP", *args]
+    if num_workers is not None:
+        # keep each file in a single process, as the tests within a file can save to the same location
+        options += ["-n", "auto" if num_workers == -1 else str(num_workers), "--dist", "loadfile"]
+        # the plots are only suppressed in this process, so have the other ones draw to memory instead
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     # disable plots from showing up
     try:
         from dstauffman.plotting import suppress_plots  # pylint: disable=import-outside-toplevel  # noqa: PLC0415
@@ -175,7 +184,7 @@ def run_pytests(folder: Path, *args: str, **kwargs: Any) -> int:
                 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
             qapp = QApplication(sys.argv)
     # run tests using pytest
-    exit_code = pytest.main([str(folder), "-rfEsP", *list(*args)], **kwargs)
+    exit_code = pytest.main(options, **kwargs)
     # close the qapp
     if qapp is not None:
         qapp.closeAllWindows()  # type: ignore[attr-defined]

@@ -37,6 +37,7 @@
 ## Running Tests
 - Activate the testing environment when available: `onpy`.
 - Run all tests through the project CLI: `dcs tests`.
+- Run them in parallel with `dcs tests -n 8`, or `-n -1` for all cores, which needs `pytest-xdist`. When using pytest directly, include `--dist loadfile`, as tests within a file can share temporary files.
 - Run doctests: `dcs tests --doctest` when supported; confirm CLI options with `dcs tests --help`.
 - Run a single test file: `python -m pytest dstauffman/tests/test_specific_file.py`.
 - Run a single test: `python -m pytest dstauffman/tests/test_specific_file.py::test_function_name`.
