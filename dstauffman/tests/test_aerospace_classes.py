@@ -455,7 +455,8 @@ class Test_aerospace_Kf(unittest.TestCase):
         Nominal
         Active states
         Custom innovations
-        Save and load (x5 - nominal, dates, chop and combine after loading, no filename to save or load)
+        Save and load (x10 - nominal, dates, other date types, integer times, custom innovations, no innovations, bytes,
+            chop and combine after loading, no filename to save or load)
         Combine (x7 - nominal, single state, custom innovations, to empty, to empty inplace, with empty, inplace)
         Chopping (x4 - nominal, inplace, return ends, custom innovations)
     """
@@ -511,6 +512,61 @@ class Test_aerospace_Kf(unittest.TestCase):
         self.assertEqual(kf2.innov.time.dtype, NP_DATETIME_FORM)
         np.testing.assert_array_equal(kf2.innov.time, kf.innov.time)
         np.testing.assert_array_equal(kf2.innov.innov, kf.innov.innov)
+
+    @unittest.skipIf(not HAVE_H5PY, "Skipping due to missing h5py dependency.")
+    def test_save_and_load_time_types(self) -> None:
+        ticks = np.arange(3)
+        for time in (np.datetime64("2026-01-01", "s") + ticks, ticks, ticks.astype("timedelta64[ms]")):
+            with self.subTest(dtype=time.dtype):
+                kf: Any = space.Kf(num_points=3, num_states=2, num_axes=2, num_innovs=3)
+                kf.time = time.copy()
+                kf.innov.time = time[::-1].copy()
+                kf.save(self.filename)
+                # saving shouldn't change the original
+                self.assertEqual(kf.time.dtype, time.dtype)
+                kf2 = space.Kf.load(self.filename)
+                assert kf2.time is not None
+                self.assertEqual(kf2.time.dtype, time.dtype)
+                np.testing.assert_array_equal(kf2.time, time)
+                self.assertEqual(kf2.innov.time.dtype, time.dtype)
+                np.testing.assert_array_equal(kf2.innov.time, time[::-1])
+
+    @unittest.skipIf(not HAVE_H5PY, "Skipping due to missing h5py dependency.")
+    def test_save_and_load_custom(self) -> None:
+        kf = self._get_custom_kf(0.0)
+        kf.gps.name = "GPS"  # type: ignore[attr-defined]
+        kf.gps.chan = ["X", "\u00b5"]  # type: ignore[attr-defined]
+        kf.save(self.filename)
+        kf2: Any = space.Kf.load(self.filename)
+        self.assertEqual(kf2._subclasses, frozenset({"gps", "att_innov"}))
+        self.assertFalse(hasattr(kf2, "innov"))
+        self.assertIsInstance(kf2.gps, space.KfInnov)
+        self.assertIsInstance(kf2.att_innov, space.KfInnov)
+        self.assertEqual(kf2.gps.name, "GPS")
+        self.assertEqual(kf2.gps.chan, ["X", "\u00b5"])
+        np.testing.assert_array_equal(kf2.gps.time, np.arange(3.0) + 0.25)
+        np.testing.assert_array_equal(kf2.att_innov.time, np.arange(3.0) + 0.75)
+        np.testing.assert_array_equal(kf2.chop(ti=1.0).gps.time, np.array([1.25, 2.25]))
+
+    @unittest.skipIf(not HAVE_H5PY, "Skipping due to missing h5py dependency.")
+    def test_save_and_load_no_innovations(self) -> None:
+        kf = space.Kf(num_points=2, num_states=1, innov_class={})
+        kf.time = np.array([1.0, 2.0])
+        kf.save(self.filename)
+        kf2 = space.Kf.load(self.filename)
+        self.assertEqual(kf2._subclasses, frozenset())
+        self.assertFalse(hasattr(kf2, "innov"))
+        np.testing.assert_array_equal(kf2.time, np.array([1.0, 2.0]))
+
+    @unittest.skipIf(not HAVE_H5PY, "Skipping due to missing h5py dependency.")
+    def test_load_bytes_channels(self) -> None:
+        kf: Any = space.Kf(num_points=2, num_states=2)
+        kf.chan = [b"a", "\u00b5".encode()]
+        kf.innov.chan = [b"X"]
+        kf.save(self.filename)
+        kf2 = space.Kf.load(self.filename)
+        self.assertEqual(kf2.chan, ["a", "\u00b5"])
+        self.assertEqual(kf2.innov.chan, ["X"])
 
     @unittest.skipIf(not HAVE_H5PY, "Skipping due to missing h5py dependency.")
     def test_use_after_load(self) -> None:
@@ -825,7 +881,7 @@ class Test_aerospace_KfRecord(unittest.TestCase):
         Different time type
         Printing (x2)
         Keep subset (x2 - nominal, empty)
-        Save and load (x2 - nominal, dates)
+        Save and load (x4 - nominal, dates, other types of time)
         Combine (x5 - nominal, to empty, to empty inplace, with empty, inplace)
         Chopping (x3 - nominal, inplace, return ends)
     """
@@ -938,6 +994,19 @@ class Test_aerospace_KfRecord(unittest.TestCase):
                 self.assertEqual(kf_record2.time.dtype, time.dtype)  # type: ignore[union-attr]
                 for key in self.fields:
                     np.testing.assert_array_equal(getattr(kf_record2, key), getattr(kf_record, key), key)
+
+    @unittest.skipIf(not HAVE_H5PY, "Skipping due to missing h5py dependency.")
+    def test_save_and_load_time_types(self) -> None:
+        ticks = np.arange(5)
+        for time in (np.datetime64("2026-01-01", "s") + ticks, ticks, ticks.astype("timedelta64[ms]")):
+            with self.subTest(dtype=time.dtype):
+                kf_record: Any = space.KfRecord()
+                kf_record.time = time
+                kf_record.save(self.filename)
+                kf_record2 = space.KfRecord.load(self.filename)
+                assert kf_record2.time is not None
+                self.assertEqual(kf_record2.time.dtype, time.dtype)
+                np.testing.assert_array_equal(kf_record2.time, time)
 
     def test_combine_to_empty_inplace(self) -> None:
         kf_record1 = space.KfRecord()

@@ -4,6 +4,7 @@ Example script for creating your own class to save to HDF5 files with datetimes.
 Notes
 -----
 #.  Written by David C. Stauffer in July 2022.
+#.  The datetimes are automatically converted when saving and loading, so nothing extra is needed in the class.
 
 """
 
@@ -11,7 +12,7 @@ Notes
 from __future__ import annotations
 
 import datetime as dt
-from typing import Any, ClassVar, TYPE_CHECKING
+from typing import ClassVar, TYPE_CHECKING
 
 import numpy as np
 
@@ -20,7 +21,6 @@ from dstauffman import (
     convert_datetime_to_np,
     Frozen,
     get_tests_dir,
-    NP_DATETIME_FORM,
     NP_NAT,
     NP_ONE_SECOND,
     SaveAndLoad,
@@ -47,13 +47,6 @@ class Results(Frozen, metaclass=SaveAndLoad):
         if num > 0:
             assert date_zero is not None
             self.date[:] = convert_datetime_to_np(date_zero) + (NP_ONE_SECOND * self.time).astype(np.int64)
-
-    def _save_convert_hdf5(self) -> dict[str, Any]:
-        self.date = self.date.astype(np.int64)
-        return {}
-
-    def _save_restore_hdf5(self, **kwargs: Any) -> None:  # pylint: disable=unused-argument  # noqa: ARG002
-        self.date = self.date.astype(NP_DATETIME_FORM)
 
 
 # %% Main function

@@ -13,7 +13,7 @@ from __future__ import annotations
 import datetime as dt
 import pathlib
 import tempfile
-from typing import TYPE_CHECKING
+from typing import Any, TYPE_CHECKING
 import unittest
 from unittest.mock import Mock, patch
 
@@ -749,6 +749,15 @@ class Test_plotting_plot_histogram(unittest.TestCase):
     Tests the plotting.plot_histogram function with the following cases:
         Nominal
         All inputs
+        Count and axes values
+        CDF, including the crossings, rounding, negative data and same axis
+        Normalized spacing
+        Infinite bins
+        Fractional counts
+        Empty data
+        Exact counts
+        Existing figure
+        Bad inputs
         Datetimes
     """
 
@@ -774,6 +783,175 @@ class Test_plotting_plot_histogram(unittest.TestCase):
             ylabel="Num",
             second_ylabel="Dist",
         )
+
+    def _get_info(self) -> tuple[dict[str, Any], list[tuple[float, float]]]:
+        r"""Gets the labeled lines and the location of each of the markers."""
+        assert self.fig is not None
+        lines = self.fig.axes[0].lines
+        labeled = {str(line.get_label()): line for line in lines if not str(line.get_label()).startswith("_")}
+        markers = [
+            (float(np.ravel(line.get_xdata())[0]), float(np.ravel(line.get_ydata())[0]))
+            for line in lines
+            if line.get_marker() in {"o", "x"}
+        ]
+        return labeled, markers
+
+    def _get_boxes(self) -> list[list[float]]:
+        r"""Gets the left, right and height of each bar."""
+        assert self.fig is not None
+        boxes = [path.get_extents() for path in self.fig.axes[0].collections[0].get_paths()]
+        return [[float(box.x0), float(box.x1), float(box.y1)] for box in boxes]
+
+    def test_counts(self) -> None:
+        self.fig = plot.plot_histogram(self.description, self.data, self.bins, units="m")
+        self.assertEqual(self._get_boxes(), [[0, 1, 1], [1, 2, 4], [2, 3, 2], [3, 5, 1], [5, 7, 0]])
+        ax, ax2 = self.fig.axes
+        self.assertEqual(ax.get_xlim(), (0.0, 7.0))
+        self.assertEqual(ax.get_xlabel(), "Data [m]")
+        # second axis is in percent of the data
+        np.testing.assert_allclose(ax2.get_ylim(), (0.0, 1.05 * 50.0))
+
+    def test_cdf(self) -> None:
+        self.fig = plot.plot_histogram(self.description, self.data, self.bins, show_cdf=True)
+        lines, _ = self._get_info()
+        np.testing.assert_array_equal(lines["CDF"].get_xdata(), [0.0, 0.5, 1.0, 1.5, 1.5, 1.75, 2.5, 2.5, 3.3])
+        np.testing.assert_array_equal(lines["CDF"].get_ydata(), np.arange(9) / 8)
+        self.assertEqual(lines["CDF"].get_drawstyle(), "steps-post")
+        self.assertEqual(self.fig.axes[2].get_ylabel(), "CDF Distribution [%]")
+        legend = self.fig.axes[0].get_legend()
+        assert legend is not None
+        self.assertEqual([text.get_text() for text in legend.get_texts()], ["PDF", "CDF"])
+
+    def test_cdf_same_axis(self) -> None:
+        self.fig = plot.plot_histogram(self.description, self.data, self.bins, show_cdf=True, cdf_same_axis=True)
+        self.assertEqual(len(self.fig.axes), 2)
+        self.assertEqual(self.fig.axes[0].get_ylim(), (0.0, 8.0))
+
+    def test_cdf_negative(self) -> None:
+        # should start at the left side of the plot and never go backwards
+        self.fig = plot.plot_histogram(self.description, self.data - 5.0, self.bins - 5.0, show_cdf=True)
+        x = self._get_info()[0]["CDF"].get_xdata()
+        self.assertEqual(x[0], -5.0)
+        self.assertTrue(np.all(np.diff(x) >= 0))
+
+    def test_cdf_x(self) -> None:
+        # percentage of the data that is less than or equal to each value
+        cdf_x = [-1.0, 2.0, 2.5, 6.0]
+        self.fig = plot.plot_histogram(self.description, self.data, self.bins, units="m", cdf_x=cdf_x)
+        lines, markers = self._get_info()
+        self.assertEqual(list(lines), ["-1 m=0%", "2 m=62.5%", "2.5 m=87.5%", "6 m=100%"])
+        self.assertEqual(markers, [(-1.0, 0.0), (2.0, 0.625), (2.5, 0.875), (6.0, 1.0)])
+
+    def test_cdf_y(self) -> None:
+        self.fig = plot.plot_histogram(self.description, self.data, self.bins, cdf_y=(0.5, 0.6, 1.0), formatter=".4g")
+        lines, markers = self._get_info()
+        self.assertEqual(list(lines), ["50%=1.5", "60%=1.75", "100%=3.3"])
+        self.assertEqual(markers, [(1.5, 0.5), (1.75, 0.625), (3.3, 1.0)])
+
+    def test_cdf_scalars(self) -> None:
+        self.fig = plot.plot_histogram(self.description, self.data, self.bins, show_cdf=True, cdf_x=2, cdf_y=0.5)
+        self.assertEqual(list(self._get_info()[0]), ["CDF", "2=62.5%", "50%=1.5"])
+
+    def test_cdf_round_to_bin(self) -> None:
+        # uses the next edge
+        self.fig = plot.plot_histogram(
+            self.description, self.data, self.bins, show_cdf=True, cdf_x=[1.5, 9.0], cdf_y=0.7, cdf_round_to_bin=True
+        )
+        lines, markers = self._get_info()
+        np.testing.assert_array_equal(lines["CDF"].get_xdata(), self.bins)
+        np.testing.assert_array_equal(lines["CDF"].get_ydata(), [0.0, 0.125, 0.625, 0.875, 1.0, 1.0])
+        self.assertEqual(list(lines), ["CDF", "1.5=62.5%", "9=100%", "70%=3"])
+        self.assertEqual(markers, [(2.0, 0.625), (7.0, 1.0), (3.0, 0.875)])
+
+    def test_normalize_spacing(self) -> None:
+        bins = np.array([0.5, 1.0, 2.0, 4.0])
+        self.fig = plot.plot_histogram(self.description, self.data, bins, normalize_spacing=True)
+        self.assertEqual(self._get_boxes(), [[0, 1, 1], [1, 2, 4], [2, 3, 3]])
+        ax = self.fig.axes[0]
+        self.assertEqual([text.get_text() for text in ax.get_xticklabels()], ["0.5", "1.0", "2.0", "4.0"])
+
+    def test_normalize_spacing_cdf(self) -> None:
+        # labels are in the units of the data, but the locations are by bin number, also when not showing the CDF itself
+        bins = np.array([0.5, 1.0, 2.0, 4.0])
+        for show_cdf in (True, False):
+            for cdf_round_to_bin, exp_labels, exp_markers in (
+                (False, ["3=87.5%", "50%=1.5"], [(2.5, 0.875), (1.5, 0.5)]),
+                (True, ["3=100%", "50%=2"], [(3.0, 1.0), (2.0, 0.625)]),
+            ):
+                with self.subTest(show_cdf=show_cdf, cdf_round_to_bin=cdf_round_to_bin):
+                    self.fig = plot.plot_histogram(
+                        self.description,
+                        self.data,
+                        bins,
+                        normalize_spacing=True,
+                        show_cdf=show_cdf,
+                        cdf_x=3.0,
+                        cdf_y=0.5,
+                        cdf_round_to_bin=cdf_round_to_bin,
+                    )
+                    lines, markers = self._get_info()
+                    self.assertEqual(list(lines), (["CDF"] if show_cdf else []) + exp_labels)
+                    self.assertEqual(markers, exp_markers)
+                    plt.close(self.fig)
+
+    def test_infinite_bins(self) -> None:
+        # infinite edges use the limits of the data, but don't go backwards past the other bins
+        self.fig = plot.plot_histogram(self.description, self.data, np.array([-np.inf, 1.0, 2.0, np.inf]))
+        self.assertEqual(self._get_boxes(), [[0.5, 1, 1], [1, 2, 4], [2, 3.3, 3]])
+        plt.close(self.fig)
+        self.fig = plot.plot_histogram(self.description, self.data, np.array([-np.inf, 0.0, 5.0, np.inf]))
+        self.assertEqual(self._get_boxes(), [[0, 0, 0], [0, 5, 8], [5, 5, 0]])
+
+    def test_infinite_bins_cdf(self) -> None:
+        bins = np.array([-np.inf, 1.0, 2.0, np.inf])
+        self.fig = plot.plot_histogram(self.description, self.data, bins, normalize_spacing=True, show_cdf=True, cdf_x=1.5)
+        lines, markers = self._get_info()
+        self.assertEqual(list(lines), ["CDF", "1.5=50%"])
+        self.assertEqual(markers, [(1.5, 0.5)])
+        x = lines["CDF"].get_xdata()
+        self.assertEqual((x[0], x[-1]), (0.0, 3.0))
+
+    def test_fractional_counts(self) -> None:
+        # total is not a whole number
+        counts = np.array([1.5, 3.0, 0.0, 0.4, 0.1])
+        self.fig = plot.plot_histogram(
+            self.description, None, self.bins, counts=counts, show_cdf=True, cdf_round_to_bin=True, cdf_y=1.0
+        )
+        np.testing.assert_allclose(self.fig.axes[1].get_ylim(), (0.0, 1.05 * 60.0))
+        lines, _ = self._get_info()
+        np.testing.assert_allclose(lines["CDF"].get_ydata(), [0.0, 0.3, 0.9, 0.9, 0.98, 1.0])
+        self.assertIn("100%=7", lines)
+
+    def test_empty(self) -> None:
+        self.fig = plot.plot_histogram(self.description, np.array([]), self.bins, show_cdf=True, cdf_x=2.0)
+        self.assertEqual([box[2] for box in self._get_boxes()], [0.0] * 5)
+        self.assertEqual(self.fig.axes[0].get_ylim(), (0.0, 1.0))
+        self.assertEqual(list(self._get_info()[0]), ["CDF", "2=0%"])
+
+    def test_exact_all_binned(self) -> None:
+        self.fig = plot.plot_histogram(self.description, np.array([3, 1, 1]), np.array([1, 3]), use_exact_counts=True)
+        self.assertEqual(self._get_boxes(), [[0, 1, 2], [1, 2, 1]])
+        ax = self.fig.axes[0]
+        np.testing.assert_array_equal(ax.get_xticks(), [0.5, 1.5])
+        self.assertEqual([text.get_text() for text in ax.get_xticklabels()], ["1", "3"])
+
+    def test_xlim(self) -> None:
+        self.fig = plot.plot_histogram(self.description, self.data, self.bins, xlim=(1.0, 4.0))
+        self.assertEqual(self.fig.axes[0].get_xlim(), (1.0, 4.0))
+
+    def test_fig_ax(self) -> None:
+        fig, axes = plt.subplots(1, 2)
+        self.fig = fig
+        fig.suptitle("Overall")
+        fig2 = plot.plot_histogram(self.description, self.data, self.bins, fig_ax=(fig, axes[1]), skip_setup_plots=True)
+        self.assertIs(fig2, fig)
+        self.assertEqual(axes[1].get_title(), self.description)
+        assert fig.canvas.manager is not None
+        self.assertEqual(fig.canvas.manager.get_window_title(), "Overall")
+
+    def test_bad_kwargs(self) -> None:
+        with self.assertRaisesRegex(AssertionError, "Unexpected keyword arguments"):
+            plot.plot_histogram(self.description, self.data, self.bins, bad_option=True)  # type: ignore[call-arg]
 
     def test_datetimes(self) -> None:
         date_zero = np.datetime64(dt.date(2021, 2, 1)).astype(NP_DATETIME_FORM)

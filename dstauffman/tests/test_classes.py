@@ -10,13 +10,15 @@ Notes
 # %% Imports
 from __future__ import annotations
 
-from typing import ClassVar, TYPE_CHECKING
+from typing import Any, ClassVar, TYPE_CHECKING
 import unittest
 
 from slog import capture_output
 
 import dstauffman as dcs
 
+if dcs.HAVE_H5PY:
+    import h5py
 if dcs.HAVE_NUMPY:
     import numpy as np
 
@@ -99,11 +101,162 @@ class _Example_Times:
 
 
 # %% save_hdf5 & load_hdf5 - mostly covered by SaveAndLoad
+@unittest.skipIf(not dcs.HAVE_H5PY or not dcs.HAVE_NUMPY, "Skipping due to missing h5py/numpy dependency.")
 class Test_save_and_load_hdf5(unittest.TestCase):
-    r"""Additionally tests the save and load HDF5 functions with a pandas DataFrame."""
+    r"""
+    Additionally tests the save and load HDF5 functions with the following cases:
+        Pandas DataFrame
+        Text, as str and bytes
+        Dates
+        Nested dictionaries, classes and selected fields
+        Dataset options
+        Exclusions, None and meta information
+        Existing file
+        Bad inputs
+    """
 
     def setUp(self) -> None:
         self.filename = dcs.get_tests_dir() / "results_test_df_save.hdf5"
+
+    def _round_trip(self, data: Any, cls: Any = None, **kwargs: Any) -> Any:
+        r"""Saves the data to disk and loads it back."""
+        dcs.save_hdf5(data, self.filename, **kwargs)
+        return dcs.load_hdf5(cls, self.filename)
+
+    def test_text(self) -> None:
+        # each kind comes back the same way it was saved
+        data = {
+            "a": "text é",
+            "b": b"text",
+            "c": ["x", "yy"],
+            "d": [b"x", b"yy"],
+            "e": np.array(["x", "é"]),
+            "f": np.str_("z"),
+            "g": "",
+        }
+        out = self._round_trip(data)
+        self.assertEqual(out.a, "text é")
+        self.assertEqual(out.b, b"text")
+        self.assertEqual(list(out.c), ["x", "yy"])
+        self.assertEqual(list(out.d), [b"x", b"yy"])
+        self.assertEqual(list(out.e), ["x", "é"])
+        self.assertEqual(out.f, "z")
+        self.assertEqual(out.g, "")
+
+    def test_dates(self) -> None:
+        date = np.datetime64("2026-12-30T12:34:56.789", "ns")
+        data = {
+            "array": np.array([date, np.datetime64("NaT", "ns")]),
+            "scalar": date,
+            "days": np.array(["1950-01-01", "2026-12-30"], dtype="datetime64[D]"),
+            "delta": np.array([[1, -2], [3, 4]], dtype="timedelta64[ms]"),
+            "empty": np.array([], dtype="datetime64[s]"),
+        }
+        out = self._round_trip(data)
+        for key, value in data.items():
+            with self.subTest(key=key):
+                result = getattr(out, key)
+                self.assertEqual(result.dtype, value.dtype)  # type: ignore[attr-defined]
+                self.assertEqual(result.shape, value.shape)  # type: ignore[attr-defined]
+                np.testing.assert_array_equal(result, value)
+
+    @unittest.skipIf(not dcs.HAVE_PANDAS, "Skipping due to missing pandas dependency.")
+    def test_pandas_dates(self) -> None:
+        dates = np.array(["2026-12-30", "2026-12-31"], dtype="datetime64[ns]")
+        out = self._round_trip(DataFrame({"a": dates}))
+        np.testing.assert_array_equal(out.a, dates)
+
+    def test_nested(self) -> None:
+        data = {"one": {"x": 1, "y": {"z": np.arange(3), "text": "abc"}}, "two": 2.0}
+        for cls in (None, ["one", "two"], {"one": None, "two": None}):
+            with self.subTest(cls=cls):
+                out = self._round_trip(data, cls)
+                self.assertEqual(out.one.x, 1)
+                np.testing.assert_array_equal(out.one.y.z, np.arange(3))
+                self.assertEqual(out.one.y.text, "abc")
+                self.assertEqual(out.two, 2.0)
+
+    def test_nested_limited(self) -> None:
+        # only loads the given fields, without changing the inputs
+        fields: dict[str, Any] = {"one": {"x": None, "missing": 5}}
+        out = self._round_trip({"one": {"x": 1, "y": 2}, "two": 2.0}, fields)
+        self.assertEqual(out.one, {"x": 1, "missing": 5})
+        self.assertFalse(hasattr(out, "two"))
+        self.assertEqual(fields, {"one": {"x": None, "missing": 5}})
+
+    def test_nested_classes(self) -> None:
+        class _Inner(metaclass=dcs.SaveAndLoad):
+            def __init__(self) -> None:
+                self.x = 0
+
+        class _Outer(metaclass=dcs.SaveAndLoad):
+            def __init__(self) -> None:
+                self.inner = _Inner()
+                self.settings: dict[str, Any] = {}
+                self.empty = None
+
+        data = _Outer()
+        data.inner = {"x": 7}  # type: ignore[assignment]
+        data.settings = {"a": 1, "b": "text"}
+        data.empty = {"c": 3}  # type: ignore[assignment]
+        out = self._round_trip(data, _Outer)
+        self.assertIsInstance(out.inner, _Inner)
+        self.assertEqual(out.inner.x, 7)
+        self.assertEqual(out.settings, {"a": 1, "b": "text"})
+        self.assertEqual(out.empty.c, 3)
+
+    def test_nested_frozen(self) -> None:
+        class _Inner(dcs.Frozen, metaclass=dcs.SaveAndLoad):
+            def __init__(self) -> None:
+                self.x = np.zeros(2)
+
+        inner = _Inner()
+        inner.x[:] = [3.0, 4.0]
+        out = self._round_trip({"inner": inner})
+        np.testing.assert_array_equal(out.inner.x, [3.0, 4.0])
+
+    def test_dataset_options(self) -> None:
+        # options also apply to anything nested
+        data = {"x": np.arange(100), "inner": {"x": np.arange(100)}, "scalar": 1}
+        options: tuple[dict[str, Any], ...] = ({}, {"compression": None, "shuffle": False})
+        for kwargs, exp in zip(options, (("gzip", True), (None, False))):
+            with self.subTest(kwargs=kwargs):
+                dcs.save_hdf5(data, self.filename, **kwargs)
+                with h5py.File(self.filename, "r") as file:
+                    for name in ("self/x", "self/inner/x"):
+                        self.assertEqual((file[name].compression, file[name].shuffle), exp)
+                    self.assertIsNone(file["self/scalar"].compression)
+
+    def test_exclusions(self) -> None:
+        out = self._round_trip({"x": 1, "y": 2, "none": None, "__dunder__": 3, "inner": {"x": 1, "y": 2}}, exclusions={"x"})
+        self.assertFalse(hasattr(out, "x"))
+        self.assertFalse(hasattr(out, "none"))
+        self.assertFalse(hasattr(out, "__dunder__"))
+        self.assertFalse(hasattr(out.inner, "x"))
+        self.assertEqual((out.y, out.inner.y), (2, 2))
+
+    def test_meta(self) -> None:
+        dcs.save_hdf5({"x": 1}, self.filename, meta={"num": 5, "text": "abc"})
+        out, meta = dcs.load_hdf5(None, self.filename, return_meta=True)
+        self.assertEqual(out.x, 1)
+        self.assertEqual(meta, {"num": 5, "text": "abc"})
+
+    def test_existing_file(self) -> None:
+        with h5py.File(self.filename, "w") as file:
+            dcs.save_hdf5({"x": 1}, file=file, base_group="first")
+            dcs.save_hdf5({"y": "two"}, file=file, base_group="second")
+        out: Any = dcs.load_hdf5(None, self.filename)
+        self.assertEqual((out.x, out.y), (1, "two"))
+
+    def test_bad_data(self) -> None:
+        with self.assertRaisesRegex(TypeError, 'Problem converting field: "x"'):
+            dcs.save_hdf5({"x": [{1, 2}, {3}]}, self.filename)
+
+    def test_no_filename(self) -> None:
+        dcs.save_hdf5({"x": 1}, None)
+        self.assertFalse(self.filename.exists())
+        with self.assertRaisesRegex(ValueError, "No file specified to load"):
+            dcs.load_hdf5(None, None)
 
     @unittest.skipIf(not dcs.HAVE_PANDAS or not dcs.HAVE_H5PY, "Skipping due to missing pandas/h5py dependency.")
     def test_pandas(self) -> None:
@@ -118,12 +271,66 @@ class Test_save_and_load_hdf5(unittest.TestCase):
         self.filename.unlink(missing_ok=True)
 
 
-# %% save_method - covered by SaveAndLoad
-# %% load_method - covered by SaveAndLoad
-# %% save_convert_hdf5
-# TODO: add me to Class examples
-# %% save_restore_hdf5
-# TODO: add me to Class examples
+# %% save_method & load_method - mostly covered by SaveAndLoad
+@unittest.skipIf(not dcs.HAVE_H5PY or not dcs.HAVE_NUMPY, "Skipping due to missing h5py/numpy dependency.")
+class Test_save_and_load_method(unittest.TestCase):
+    r"""
+    Additionally tests the save_method and load_method functions with the following cases:
+        Dates and text, with and without the meta information
+        Original is not modified, even if there is an error
+        Exclusions are not modified
+    """
+
+    def setUp(self) -> None:
+        class _Data(metaclass=dcs.SaveAndLoad):
+            load: ClassVar[Callable[..., Any]]
+            save: Callable[..., None]
+
+            def __init__(self) -> None:
+                self.time = np.array(["2026-12-30", "NaT"], dtype="datetime64[s]")
+                self.name = "abc"
+                self.temp: Any = 5
+                self.extra: Any = None
+
+            def _exclude_fields(self) -> tuple[str, ...]:
+                return ("temp",)
+
+        self.cls = _Data
+        self.filename = dcs.get_tests_dir() / "results_test_methods.hdf5"
+
+    def test_dates_and_text(self) -> None:
+        data = self.cls()
+        data.save(self.filename, meta={"num": 1})
+        out1 = self.cls.load(self.filename)
+        out2, meta = self.cls.load(self.filename, return_meta=True)
+        self.assertEqual(meta, {"num": 1})
+        for out in (out1, out2):
+            self.assertEqual(out.time.dtype, np.dtype("datetime64[s]"))
+            np.testing.assert_array_equal(out.time, data.time)
+            self.assertEqual(out.name, "abc")
+
+    def test_original_not_modified(self) -> None:
+        data = self.cls()
+        time = data.time
+        data.save(self.filename)
+        self.assertIs(data.time, time)
+        data.extra = object()
+        with self.assertRaises(TypeError):
+            data.save(self.filename)
+        self.assertIs(data.time, time)
+
+    def test_exclusions(self) -> None:
+        exclusions = {"name"}
+        self.cls().save(self.filename, exclusions=exclusions)
+        self.assertEqual(exclusions, {"name"})
+        out: Any = dcs.load_hdf5(None, self.filename)
+        self.assertFalse(hasattr(out, "name"))
+        self.assertFalse(hasattr(out, "temp"))
+
+    def tearDown(self) -> None:
+        self.filename.unlink(missing_ok=True)
+
+
 # %% pprint
 # TODO: add me to Class examples
 

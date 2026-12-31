@@ -20,15 +20,14 @@ import warnings
 
 from slog import IntEnumPlus, is_dunder
 
-from dstauffman.constants import HAVE_H5PY, HAVE_NUMPY, HAVE_PANDAS, NP_DATETIME_FORM
-from dstauffman.time import is_datetime
+from dstauffman.constants import HAVE_H5PY, HAVE_NUMPY, HAVE_PANDAS
 from dstauffman.utils import find_in_range
 
 __lazy_modules__ = ["h5py", "pandas"]
 if HAVE_H5PY:
     import h5py
 if HAVE_NUMPY:
-    from numpy import all as np_all, inf, int64, ndarray, printoptions
+    from numpy import all as np_all, asarray, inf, int64, ndarray, ndim, printoptions
 else:
     from array import array as ndarray  # type: ignore[assignment]
     from math import inf
@@ -38,6 +37,9 @@ if HAVE_PANDAS:
     from pandas import DataFrame
 
 # %% Constants
+# name of the HDF5 attribute that stores the original type for dates, as they are saved as integers
+_DATE_ATTR = "numpy_dtype"
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
@@ -125,6 +127,7 @@ def save_hdf5(
     #.  Written by David C. Stauffer in May 2015.
     #.  Updated by David C. Stauffer to include meta information and expose compression options in
         October 2021.
+    #.  Numpy dates are saved as integers, along with their type, so that `load_hdf5` can convert them back.
 
     Examples
     --------
@@ -158,6 +161,7 @@ def save_hdf5(
         # figure out how to loop over self
         types = (dict, DataFrame) if HAVE_PANDAS else (dict,)
         temp = vars(self) if not isinstance(self, types) else self
+        nested = {"meta": None, "exclusions": exclusions, "compression": compression, "shuffle": shuffle, **kwargs}
         # loop and write data by name and type criteria
         for key in temp:
             if is_dunder(key):  # type: ignore[arg-type]
@@ -167,12 +171,20 @@ def save_hdf5(
             value = temp[key]
             if value is not None:
                 if isinstance(value, dict):
-                    _save_data(value, file=file, base_group=f"{base_group}/{key}", meta=None, exclusions=exclusions, **kwargs)
+                    _save_data(value, file=file, base_group=f"{base_group}/{key}", **nested)
                     continue
                 if hasattr(value, "__metaclass__") and value.__metaclass__ is Frozen.__metaclass__:
                     # TODO: is their a more generic way other than just checking the metaclass?
-                    _save_data(value, file=file, base_group=f"{base_group}/{key}", meta=None, exclusions=exclusions, **kwargs)
+                    _save_data(value, file=file, base_group=f"{base_group}/{key}", **nested)
                     continue
+                # convert the numpy types that HDF5 doesn't support
+                date_type: str | None = None
+                kind = getattr(getattr(value, "dtype", None), "kind", "")
+                if kind == "U":
+                    value = str(value) if ndim(value) == 0 else asarray(value).astype(object)
+                elif kind in {"M", "m"} and getattr(value.dtype, "tz", None) is None:
+                    date_type = str(value.dtype)
+                    value = asarray(value).astype(int64)[()]
                 if isinstance(value, (str, bytes)):
                     force_no_compression = True
                 else:
@@ -183,12 +195,14 @@ def save_hdf5(
                     else:
                         force_no_compression = False
                 if force_no_compression:
-                    grp.create_dataset(key, data=value, compression=None, shuffle=False, **kwargs)
+                    dataset = grp.create_dataset(key, data=value, compression=None, shuffle=False, **kwargs)
                 else:
                     try:
-                        grp.create_dataset(key, data=value, compression=compression, shuffle=shuffle, **kwargs)
+                        dataset = grp.create_dataset(key, data=value, compression=compression, shuffle=shuffle, **kwargs)
                     except TypeError as exception:
                         raise TypeError(f'Problem converting field: "{key}"') from exception
+                if date_type is not None:
+                    dataset.attrs[_DATE_ATTR] = date_type
 
     # check for nominal process of creating new file
     if file is None:
@@ -232,8 +246,9 @@ def load_hdf5[T](
 
     Parameters
     ----------
-    cls : Class
-        Class that this method will be added to (typically via metaclass)
+    cls : Class, dict, list, set or tuple, optional
+        Class that this method will be added to (typically via metaclass), or the names of the fields to load, where the
+        others are ignored, and a nested dictionary only loads those fields from within that group, or None for everything
     filename : str
         Name of the file to load
     return_meta : bool, optional, defaults to False
@@ -255,6 +270,7 @@ def load_hdf5[T](
     -----
     #.  Written by David C. Stauffer in May 2015.
     #.  Updated by David C. Stauffer to include meta information in October 2021.
+    #.  Text is returned the same way that it was saved, as either str or bytes.
 
     Examples
     --------
@@ -264,26 +280,41 @@ def load_hdf5[T](
 
     """
 
-    def _load_dataset(out: Any, group: h5py.Group, prefix: str, limit_fields: bool) -> h5py.Dataset:  # ty: ignore[invalid-implicit-return]  # fmt: skip
+    def _read_value(dataset: h5py.Dataset) -> Any:
+        if _DATE_ATTR in dataset.attrs:
+            return dataset[()].astype(dataset.attrs[_DATE_ATTR])
+        string_info = h5py.check_string_dtype(dataset.dtype)
+        if string_info is not None and string_info.encoding == "utf-8":
+            return dataset.asstr()[()]
+        # Note dataset.value is now dataset[()] because of updated HDF5 API
+        return dataset[()]
+
+    def _load_dataset(out: Any, group: h5py.Group, limit_fields: bool) -> None:
+        is_dict = isinstance(out, dict)
         for field in group:
-            if limit_fields and not hasattr(out, field):
+            exists = field in out if is_dict else hasattr(out, field)
+            if limit_fields and not exists:
                 continue
                 # raise AttributeError(f'type object "{out.__name__}" has not attribute "{field}"')
+            value: Any
             if isinstance(group[field], h5py.Group):
-                if hasattr(out, field):
-                    _load_dataset(getattr(out, field), group[field], prefix=f"{prefix}/field", limit_fields=limit_fields)
+                value = (out[field] if is_dict else getattr(out, field)) if exists else None
+                if isinstance(value, dict):
+                    # load into a copy, so that the inputs are not modified
+                    value = dict(value)
+                    _load_dataset(value, group[field], limit_fields=limit_fields)
+                elif hasattr(value, "__dict__"):
+                    _load_dataset(value, group[field], limit_fields=limit_fields)
                 else:
-                    if limit_fields:
-                        continue  # or raise AttributeError?
-                    temp = type("Temp", (object,), {})  # TODO: be able to specify this?
-                    _load_dataset(temp, group[field], prefix=f"{prefix}/field", limit_fields=limit_fields)
-                    if isinstance(out, dict):
-                        out[field] = temp
-                    else:
-                        setattr(out, field, temp)
-                continue
-            # Note grp[field].value is now grp[field][()] because of updated HDF5 API
-            setattr(out, field, group[field][()])
+                    # nothing to load it into, so get everything
+                    value = type("Temp", (object,), {})  # TODO: be able to specify this?
+                    _load_dataset(value, group[field], limit_fields=False)
+            else:
+                value = _read_value(group[field])
+            if is_dict:
+                out[field] = value
+            else:
+                setattr(out, field, value)
 
     if filename is None:
         raise ValueError("No file specified to load.")
@@ -306,7 +337,7 @@ def load_hdf5[T](
             group = file[key]
             if return_meta:
                 meta: dict[str, Any] = dict(group.attrs.items())
-            _load_dataset(out, group=group, prefix=f"/{key}", limit_fields=limit_fields)
+            _load_dataset(out, group=group, limit_fields=limit_fields)
     if return_meta:
         return (out, meta)  # type: ignore[return-value]
     return out
@@ -335,7 +366,7 @@ def save_method(
     exclusions : set, optional
         Names of fields to exclude when saving to file
     **kwargs : dict
-        Keyword arguments to pass along to custom restore function
+        Extra arguments to pass to the HDF5 dataset creation
 
     Examples
     --------
@@ -363,34 +394,22 @@ def save_method(
     # exit if no filename is given
     if filename is None:
         return
-    if hasattr(self, "_save_convert_hdf5") and callable(self._save_convert_hdf5):
-        restore_kwargs = self._save_convert_hdf5()
-    else:
-        restore_kwargs = {}
     try:
         additional_exclusions = self._exclude_fields()
     except AttributeError:
         pass
     else:
-        if exclusions is None:
-            exclusions = set(additional_exclusions)
-        else:
-            exclusions |= set(additional_exclusions)
+        # make a new set, so that the input is not modified
+        exclusions = set(additional_exclusions) if exclusions is None else exclusions | set(additional_exclusions)
     save_hdf5(self, filename, meta=meta, exclusions=exclusions, **kwargs)
-    if hasattr(self, "_save_restore_hdf5") and callable(self._save_restore_hdf5):
-        self._save_restore_hdf5(**restore_kwargs)
 
 
 # %% Methods - load_method
 @overload
-def load_method[T](cls: type[T], filename: Path | None, return_meta: Literal[False] = ..., **kwargs: Any) -> T: ...
+def load_method[T](cls: type[T], filename: Path | None, return_meta: Literal[False] = ...) -> T: ...
 @overload
-def load_method[T](
-    cls: type[T], filename: Path | None, return_meta: Literal[True], **kwargs: Any
-) -> tuple[T, dict[str, Any]]: ...
-def load_method[T](
-    cls: type[T], filename: Path | None = None, return_meta: bool = False, **kwargs: Any
-) -> T | tuple[T, dict[str, Any]]:
+def load_method[T](cls: type[T], filename: Path | None, return_meta: Literal[True]) -> tuple[T, dict[str, Any]]: ...
+def load_method[T](cls: type[T], filename: Path | None = None, return_meta: bool = False) -> T | tuple[T, dict[str, Any]]:
     r"""
     Load the object from disk.
 
@@ -402,8 +421,6 @@ def load_method[T](
         Name of the file to load
     return_meta : bool, optional, defaults to False
         Return any meta information found in the file
-    **kwargs : dict
-        Keyword arguments to pass along to custom restore function
 
     Returns
     -------
@@ -439,119 +456,7 @@ def load_method[T](
     """
     if filename is None:
         raise ValueError("No file specified to load.")
-    out = load_hdf5(cls, filename, return_meta=return_meta)  # type: ignore[call-overload]
-    if hasattr(out, "_save_restore_hdf5") and callable(out._save_restore_hdf5):  # noqa: SLF001
-        out._save_restore_hdf5(**kwargs)  # noqa: SLF001
-    return out  # type: ignore[no-any-return]
-
-
-# %% save_convert_hdf5
-def save_convert_hdf5(self: Any, **kwargs: Any) -> dict[str, bool]:
-    r"""
-    Converts dates to integers, so that they can be saved to HDF5.
-
-    Parameters
-    ----------
-    self : class instance
-        Instance that is about to be saved, which is modified in place
-    **kwargs : dict
-        Optional "datetime_fields", as the names of the fields that are dates, default is to call the `_datetime_fields`
-        method, if there is one
-
-    Returns
-    -------
-    dict[str, bool]
-        Whether the dates were converted, to be passed to `save_restore_hdf5`
-
-    Examples
-    --------
-    >>> from dstauffman import save_convert_hdf5
-    >>> import numpy as np
-    >>> class Data:
-    ...     def __init__(self):
-    ...         self.time = np.array(["2026-01-01", "2026-01-02"], dtype="datetime64[ns]")
-    ...         self.name = "test"
-    >>> data = Data()
-    >>> print(save_convert_hdf5(data, datetime_fields=("time", )))
-    {'convert_dates': True}
-
-    >>> print(data.time.dtype)
-    int64
-
-    """
-    if "datetime_fields" in kwargs:
-        datetime_fields = kwargs["datetime_fields"]
-    else:
-        try:
-            datetime_fields = self._datetime_fields()
-        except AttributeError:
-            datetime_fields = ()
-    convert_dates = all(map(lambda key: is_datetime(getattr(self, key)), datetime_fields))  # noqa: C417
-    if convert_dates:
-        assert HAVE_NUMPY, "Must have numpy to convert the dates."
-        for key in datetime_fields:
-            if (value := getattr(self, key)) is not None:
-                setattr(self, key, value.astype(NP_DATETIME_FORM).astype(int64))
-    return {"convert_dates": convert_dates}
-
-
-# %% save_restore_hdf5
-def save_restore_hdf5(self: Any, *, convert_dates: bool = False, **kwargs: Any) -> None:
-    r"""
-    Converts integers back to dates, and bytes back to strings, after saving to or loading from HDF5.
-
-    Parameters
-    ----------
-    self : class instance
-        Instance that was saved or loaded, which is modified in place
-    convert_dates : bool, optional, default is False
-        Whether to convert the date fields
-    **kwargs : dict
-        Optional "datetime_fields", as the names of the fields that are dates, default is to call the `_datetime_fields`
-        method, if there is one, and "string_fields", as the names of the fields that are strings, default is to call the
-        `_string_fields` method, if there is one
-
-    Examples
-    --------
-    >>> from dstauffman import save_convert_hdf5, save_restore_hdf5
-    >>> import numpy as np
-    >>> class Data:
-    ...     def __init__(self):
-    ...         self.time = np.array(["2026-01-01", "2026-01-02"], dtype="datetime64[ns]")
-    ...         self.name = "test"
-    >>> data = Data()
-    >>> kwargs = save_convert_hdf5(data, datetime_fields=("time", ))
-    >>> data.name = b"test"
-    >>> save_restore_hdf5(data, datetime_fields=("time", ), string_fields=("name", ), **kwargs)
-    >>> print(data.time.dtype)
-    datetime64[ns]
-
-    >>> print(data.name)
-    test
-
-    """
-    if convert_dates:
-        assert HAVE_NUMPY, "Must have numpy to convert dates."
-        if "datetime_fields" in kwargs:
-            datetime_fields = kwargs["datetime_fields"]
-        else:
-            try:
-                datetime_fields = self._datetime_fields()
-            except AttributeError:
-                datetime_fields = ()
-        for key in datetime_fields:
-            if (value := getattr(self, key)) is not None:
-                setattr(self, key, value.astype(NP_DATETIME_FORM))
-    if "string_fields" in kwargs:
-        string_fields = kwargs["string_fields"]
-    else:
-        try:
-            string_fields = self._string_fields()
-        except AttributeError:
-            string_fields = ()
-    for key in string_fields:
-        if not isinstance(getattr(self, key), str):
-            setattr(self, key, getattr(self, key).decode("utf-8"))
+    return load_hdf5(cls, filename, return_meta=return_meta)  # type: ignore[call-overload, no-any-return]
 
 
 # %% pprint
@@ -954,10 +859,6 @@ class SaveAndLoad(type):
             cls.save = save_method
         if not hasattr(cls, "load"):
             cls.load = classmethod(load_method)  # type: ignore[var-annotated]
-        if not hasattr(cls, "_save_convert_hdf5"):
-            cls._save_convert_hdf5 = save_convert_hdf5
-        if not hasattr(cls, "_save_restore_hdf5"):
-            cls._save_restore_hdf5 = save_restore_hdf5
 
         super().__init__(name, bases, dct)
 

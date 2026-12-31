@@ -123,16 +123,6 @@ class Test_plotting_COLOR_LISTS(unittest.TestCase):
         self.assertEqual(colormap.colors[7], "xkcd:chocolate")  # type: ignore[index]
 
 
-# %% plotting._HoverButton
-class Test_plotting__HoverButton(unittest.TestCase):
-    r"""
-    Tests the plotting._HoverButton class with the following cases:
-        TBD
-    """
-
-    pass  # TODO: write this
-
-
 # %% plotting.MyCustomToolbar
 @unittest.skipIf(not HAVE_MPL or not _HAVE_QT, "Skipping due to missing matplotlib/Qt dependency.")
 class Test_plotting_MyCustomToolbar(unittest.TestCase):
@@ -1446,7 +1436,13 @@ class Test_plotting_ci_from_z(unittest.TestCase):
 class Test_plotting_save_figs_to_pdf(unittest.TestCase):
     r"""
     Tests the plotting.save_figs_to_pdf function with the following cases:
-        TBD
+        Multiple figures
+        All open figures
+        Single figure
+        Rasterized
+        Resolution
+        Metadata
+        No figures
     """
 
     fig1: Figure
@@ -1463,14 +1459,55 @@ class Test_plotting_save_figs_to_pdf(unittest.TestCase):
         ax2.plot([0, 1, 2], [2, 4, 6])
         cls.filename = get_tests_dir() / "pdf_figures.pdf"
 
+    def _check_pdf(self, num_pages: int) -> None:
+        r"""Checks the number of pages, their size and the metadata."""
+        with PdfParser.PdfParser(str(self.filename)) as pdf:
+            self.assertEqual(len(pdf.pages), num_pages)
+            for page in pdf.pages:
+                # page is the size of the figure, with 72 points per inch
+                exp = 72.0 * self.fig1.get_size_inches()
+                np.testing.assert_allclose(pdf.read_indirect(page)[b"MediaBox"], [0.0, 0.0, *exp], atol=1.0)
+            info = {key.name.decode(): value for key, value in pdf.info.items()}  # type: ignore[union-attr]
+        self.assertEqual(PdfParser.decode_text(info["Title"]), "PDF Figures")
+        self.assertEqual(PdfParser.decode_text(info["Author"]), plot.support.get_username())
+        now = dt.datetime.now(dt.UTC)
+        for key in ("CreationDate", "ModDate"):
+            date = dt.datetime.strptime(info[key].decode(), "D:%Y%m%d%H%M%SZ").replace(tzinfo=dt.UTC)
+            self.assertLess(abs(now - date), dt.timedelta(minutes=5))
+
     def test_nominal(self) -> None:
         plot.save_figs_to_pdf([self.fig1, self.fig2], self.filename)
+        self._check_pdf(2)
 
     def test_none(self) -> None:
-        plot.save_figs_to_pdf(None, self.filename)
+        for rasterized in (False, True):
+            with self.subTest(rasterized=rasterized):
+                plot.save_figs_to_pdf(None, self.filename, rasterized=rasterized)
+                self._check_pdf(len(plt.get_fignums()))
 
     def test_single(self) -> None:
         plot.save_figs_to_pdf(self.fig1, self.filename)
+        self._check_pdf(1)
+
+    def test_rasterized(self) -> None:
+        # page size doesn't change with the resolution, but the number of pixels does
+        dpi_type = int | tuple[int, int] | None
+        cases: tuple[tuple[dpi_type, int], ...] = (
+            (None, int(plt.rcParams["figure.dpi"])),
+            (50, 50),
+            (200, 200),
+            ((50, 150), 150),
+        )
+        for dpi, exp in cases:
+            with self.subTest(dpi=dpi):
+                plot.save_figs_to_pdf([self.fig1, self.fig2], self.filename, rasterized=True, dpi=dpi)
+                self._check_pdf(2)
+                width = int(exp * self.fig1.get_size_inches()[0])
+                self.assertIn(f"/Width {width}\n".encode(), self.filename.read_bytes())
+
+    def test_no_figures(self) -> None:
+        with self.assertRaisesRegex(AssertionError, "There must be at least one figure"):
+            plot.save_figs_to_pdf([], self.filename)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -1674,6 +1711,27 @@ class Test_plotting_extra_plotter_factory(unittest.TestCase):
         c_events = {"Event 1": "#000000", "Event 2": "xkcd:dark red"}
         extra_plotter = plot.extra_plotter_factory(t_events, c_events)
         self.assertTrue(callable(extra_plotter))
+
+    def test_plotting(self) -> None:
+        # Arrange
+        time = np.datetime64("2025-09-01", NP_DATETIME_UNITS) + np.arange(30) * np.timedelta64(1, "D")
+        t_events: dict[str, np.datetime64] = {"Late": time[20], "Early": time[5]}
+        c_events = {"Early": "xkcd:red", "Late": "xkcd:blue"}
+        fig, axes = plt.subplots(2, 1)
+        for ax in axes:
+            ax.plot(time, np.arange(30))
+        extra_plotter = plot.extra_plotter_factory(t_events, c_events)
+        assert extra_plotter is not None
+        # Act
+        extra_plotter(fig=fig, ax=list(axes))
+        # Assert
+        for ax in axes:
+            lines = {line.get_label(): line for line in ax.lines[1:]}
+            self.assertEqual(list(lines), ["Late", "Early"])
+            for name, line in lines.items():
+                self.assertEqual(colors.to_rgba(line.get_color()), colors.to_rgba(c_events[name]))
+                np.testing.assert_allclose(line.get_xdata(orig=False), mdates.date2num(t_events[name]))
+        plt.close(fig)
 
     def test_none(self) -> None:
         extra_plotter = plot.extra_plotter_factory({}, {})

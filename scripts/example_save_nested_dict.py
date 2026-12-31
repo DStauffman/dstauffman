@@ -31,7 +31,7 @@ class MyData(dcs.Frozen, metaclass=dcs.SaveAndLoad):
     ver: str
 
     # fmt: off
-    load: ClassVar[Callable[[Path | None, DefaultNamedArg(bool, "convert_dates")], MyData]]  # noqa: F821, RUF100
+    load: ClassVar[Callable[[Path | None], MyData]]
     save: Callable[[Path | None, DefaultNamedArg(dict, "meta"), DefaultNamedArg(set[str] | None, "exclusions")], None]
     # fmt: on
 
@@ -45,7 +45,7 @@ class MyCollection(dict, metaclass=dcs.SaveAndLoad):
     """Class based wrapper that is just a simple dictionary."""
 
     # fmt: off
-    load: ClassVar[Callable[[Path | None, DefaultNamedArg(bool, "convert_dates")], MyData]]  # noqa: F821, RUF100
+    load: ClassVar[Callable[[Path | None], MyData]]
     save: Callable[[Path | None, DefaultNamedArg(dict, "meta"), DefaultNamedArg(set[str] | None, "exclusions")], None]
     # fmt: on
 

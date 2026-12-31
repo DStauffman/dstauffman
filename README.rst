@@ -76,7 +76,7 @@ Configuration
 *************
 
 Configuring matplotlib to use PySide6
-***********************************
+*************************************
 
 When matplotlib is imported, it has to use a graphics backend, and once set, it usually is not possible to change on the fly without restarting the application.  So you have to either do `import matplotlib; matplotlib.use('Qt6Agg')` as the very first import every single time, or the much better solution is to configure the matplotlibrc file to use Qt.  Newer versions of Anaconda often default to this, and if you are using the built-in Spyder IDE, then there is a menu based preference to choose it.
 
@@ -128,3 +128,50 @@ The following commands are available:
 * make_init
 * tests
 * version
+
+
+****************
+HDF5 File Format
+****************
+
+The ``save_hdf5`` and ``load_hdf5`` functions, and thus the ``save`` and ``load`` methods on any class that uses the ``SaveAndLoad`` metaclass, use HDF5 files through the h5py library.  These are standard HDF5 files that can be opened by any HDF5 tool (such as HDFView, or ``h5read`` in MATLAB).  However, the layout within the file is specific to this library, and doesn't follow a larger convention, such as netCDF-4, CF or NeXus.
+
+Layout
+******
+
+* Everything is stored in one group at the top level, which is named "self" by default.
+* Each field in the class or dictionary is a dataset in that group, with the same name.
+* Nested dictionaries, and nested classes that use both ``Frozen`` and ``SaveAndLoad``, are groups within that group, using the same rules.
+* Any optional meta information is stored as attributes on the top level group.
+* Fields that are None or that are excluded are not in the file, so they keep their default values when loaded into a class.
+* Arrays use gzip compression with the shuffle filter by default.  Scalars and single pieces of text are not compressed.
+
+Data types
+**********
+
+* Numbers and booleans use the native h5py types.
+* Text is stored as variable length strings.  UTF-8 strings are loaded as ``str``, and ASCII strings, which are used for ``bytes``, are loaded as ``bytes``.
+* Lists and tuples are stored as arrays, and are loaded as numpy arrays.
+* Numpy dates and durations are stored as 64-bit integers, with the original type in an attribute on the dataset called "numpy_dtype", for example "datetime64[ns]" or "timedelta64[ms]".  Dates are the count of that unit since 1970-01-01T00:00:00, without any time zone, and the minimum integer is used for NaT.
+
+HDF5 doesn't have a supported type for dates.  The opaque type that h5py has for them isn't understood by most other tools, while integers can be read by anything.  For example, to read nanosecond dates in MATLAB:
+
+.. code-block:: matlab
+
+    time = datetime(h5read('results.hdf5', '/self/time'), 'ConvertFrom', 'epochtime', 'TicksPerSecond', 1e9);
+
+Note that MATLAB lists the dimensions of an array in the opposite order, so matrices are transposed.
+
+The ``Kf`` and ``KfRecord`` classes in ``dstauffman.aerospace`` use this same format, where each set of innovations in ``Kf`` is a nested group.
+
+Updating older files
+********************
+
+Files that were saved before December 2026 don't have the "numpy_dtype" attribute, so their dates are loaded as integers.  The ``convert_hdf5_dates.py`` script can update them.  Without any field names, it lists the ones that might be dates:
+
+.. code-block:: shell
+
+    python scripts/convert_hdf5_dates.py results.hdf5
+    python scripts/convert_hdf5_dates.py results.hdf5 time innov.time
+
+This saves the results to "results_converted.hdf5".  Use ``--output`` to pick a different name, or ``--overwrite`` to replace the original file.

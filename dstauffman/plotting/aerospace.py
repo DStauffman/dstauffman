@@ -2161,7 +2161,7 @@ def plot_kp(time: _D, data: _N, *, opts: Opts | None = None, skip_setup_plots: b
     time : (N,)
         Time
     data : (N,)
-        Planetary K index
+        Planetary K index, colored by the NOAA storm level, which starts at 5 for a G1 storm, and goes to 9 for G5
     opts : class Opts, optional
         Plotting options
     skip_setup_plots : bool, optional, default is False
@@ -2198,10 +2198,10 @@ def plot_kp(time: _D, data: _N, *, opts: Opts | None = None, skip_setup_plots: b
     if opts is None:
         opts = Opts()
     # calculate the colors
-    kp_bins = np.array([-1e-5, 5.0, 6.0, 7.0, 8.0, 8.99, 100.0])
+    kp_bins = np.array([0.0, 5.0, 6.0, 7.0, 8.0, 9.0, 100.0])
     delta_time = 0.120  # days
     data_clean = np.where(np.isnan(data) | (data < 0.0), 0.0, data)
-    kp_color_ix = np_digitize(data_clean, kp_bins, right=True)
+    kp_color_ix = np_digitize(data_clean, kp_bins)
     kp_colormap = ListedColormap(
         ("xkcd:easter green", "xkcd:dandelion", "xkcd:tangerine", "xkcd:orange", "xkcd:bright red", "xkcd:red")
     )

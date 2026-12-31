@@ -1,9 +1,10 @@
 r"""
-Example script for creating your own class to save to HDF5 files with datetimes.
+Example script for creating your own class to save to HDF5 files with datetimes, while excluding some of the fields.
 
 Notes
 -----
 #.  Written by David C. Stauffer in July 2022.
+#.  The datetimes and text are automatically converted when saving and loading, so only the exclusions are needed.
 
 """
 
@@ -21,7 +22,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from mypy_extensions import DefaultNamedArg
     from numpy.typing import NDArray
 
     _N = NDArray[np.floating]
@@ -39,7 +39,7 @@ class Results(Frozen, metaclass=SaveAndLoad):
     meta: dict[str, str]
 
     # fmt: off
-    load: ClassVar[Callable[[Path | None, DefaultNamedArg(bool, "convert_dates")], Results]]  # noqa: F821, RUF100
+    load: ClassVar[Callable[[Path | None], Results]]
     save: Callable[[Path | None], None]
     # fmt: on
 
@@ -52,14 +52,6 @@ class Results(Frozen, metaclass=SaveAndLoad):
         if num > 0:
             assert date_zero is not None
             self.date[:] = convert_datetime_to_np(date_zero) + (NP_ONE_SECOND * self.time).astype(np.int64)
-
-    @staticmethod
-    def _datetime_fields() -> tuple[str, ...]:
-        return ("date",)
-
-    @staticmethod
-    def _string_fields() -> tuple[str, ...]:
-        return ("name",)
 
     @staticmethod
     def _exclude_fields() -> tuple[str, ...]:
@@ -78,7 +70,7 @@ if __name__ == "__main__":
     results1.save(filename)
 
     # reload into a new instance from the saved results
-    results2 = Results.load(filename, convert_dates=True)
+    results2 = Results.load(filename)
 
     # make sure everything matches
     compare_two_classes(results1, results2, names=["results1", "results2"], ignore_callables=True)

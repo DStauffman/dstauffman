@@ -25,6 +25,7 @@ from dstauffman.aerospace import Kf, KfInnov, qrot
 import dstauffman.plotting as plot
 
 if HAVE_MPL:
+    from matplotlib.colors import to_rgba
     from matplotlib.dates import date2num
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
@@ -853,6 +854,65 @@ class Test_plotting_plot_tci(unittest.TestCase):
     def test_skip_setup(self) -> None:
         with patch("dstauffman.plotting.aerospace.setup_plots") as mocker:
             self.fig = plot.plot_tci(self.time, self.data, opts=self.opts, skip_setup_plots=True)
+        mocker.assert_not_called()
+
+    def tearDown(self) -> None:
+        if self.fig is not None:
+            plot.close_all(self.fig)
+
+
+# %% plotting.plot_kp
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
+class Test_plotting_plot_kp(unittest.TestCase):
+    r"""
+    Tests the plotting.plot_kp function with the following cases:
+        Nominal
+        Storm level colors
+        Missing data
+        Skip setup
+    """
+
+    def setUp(self) -> None:
+        self.time = np.datetime64("2026-12-30T00:00:00", "ns") + np.arange(6) * np.timedelta64(3, "h")
+        self.data = np.array([1.0, 2.333, 4.667, 3.0, 0.0, 6.0])
+        self.opts = plot.Opts()
+        self.opts.show_plot = False
+        self.fig: Figure | None = None
+
+    def _get_bars(self) -> list[Any]:
+        assert self.fig is not None
+        return list(self.fig.axes[0].patches)
+
+    def test_nominal(self) -> None:
+        self.fig = plot.plot_kp(self.time, self.data, opts=self.opts)
+        bars = self._get_bars()
+        np.testing.assert_allclose([bar.get_x() for bar in bars], date2num(self.time))
+        np.testing.assert_array_equal([bar.get_height() for bar in bars], self.data)
+        # bars are not quite three hours wide
+        np.testing.assert_allclose([bar.get_width() for bar in bars], 0.12)
+        ax = self.fig.axes[0]
+        self.assertEqual(ax.get_title(), "Estimated Planetary K index (3 hour data)")
+        self.assertEqual(ax.get_ylabel(), "Kp index")
+        self.assertEqual(ax.get_ylim(), (0.0, 9.0))
+
+    def test_colors(self) -> None:
+        # each NOAA storm level starts at the whole number, from G1 at 5 to G5 at 9
+        colors = ("xkcd:easter green", "xkcd:dandelion", "xkcd:tangerine", "xkcd:orange", "xkcd:bright red", "xkcd:red")
+        cases = {0.0: 0, 4.667: 0, 5.0: 1, 5.667: 1, 6.0: 2, 6.667: 2, 7.0: 3, 8.0: 4, 8.667: 4, 9.0: 5}
+        time = self.time[0] + np.arange(len(cases)) * np.timedelta64(3, "h")
+        self.fig = plot.plot_kp(time, np.array(list(cases)), opts=self.opts)
+        for bar, (value, level) in zip(self._get_bars(), cases.items(), strict=True):
+            with self.subTest(value=value):
+                self.assertEqual(bar.get_facecolor(), to_rgba(colors[level]))
+
+    def test_missing_data(self) -> None:
+        self.data[[0, 3, 5]] = np.nan
+        self.fig = plot.plot_kp(self.time, self.data)
+        np.testing.assert_allclose([bar.get_x() for bar in self._get_bars()], date2num(self.time[[1, 2, 4]]))
+
+    def test_skip_setup(self) -> None:
+        with patch("dstauffman.plotting.aerospace.setup_plots") as mocker:
+            self.fig = plot.plot_kp(self.time, self.data, skip_setup_plots=True)
         mocker.assert_not_called()
 
     def tearDown(self) -> None:

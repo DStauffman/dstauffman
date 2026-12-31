@@ -26,7 +26,10 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
 if HAVE_MPL:
+    from matplotlib.collections import LineCollection, PathCollection
+    from matplotlib.colors import to_rgba
     import matplotlib.pyplot as plt
+    from matplotlib.quiver import Quiver
 if HAVE_NUMPY:
     import numpy as np
 
@@ -80,6 +83,62 @@ class Test_plotting_generic__build_indices(unittest.TestCase):
         self.assertEqual(len(ix["two"]), 3)
         for this_ix in ix["two"]:
             np.testing.assert_array_equal(this_ix, [False, True, True, True, False])
+
+
+# %% plotting.generic._plot_zoh
+@unittest.skipIf(not HAVE_MPL, "Skipping due to missing matplotlib dependency.")
+class Test_plotting_generic__plot_zoh(unittest.TestCase):
+    r"""
+    Tests the plotting.generic._plot_zoh function with the following cases:
+        Nominal
+        All NaNs
+        Strings
+        Extra arguments
+        Through the plotting functions
+    """
+
+    def setUp(self) -> None:
+        self.fig, self.ax = plt.subplots()
+        self.time = np.arange(4.0)
+        self.data = np.array([1.0, np.nan, 3.0, 2.0])
+
+    def test_nominal(self) -> None:
+        (line,) = plot.generic._plot_zoh(self.ax, self.time, self.data, ".-", label="Test")
+        self.assertEqual(line.get_drawstyle(), "steps-post")
+        self.assertEqual(line.get_marker(), ".")
+        self.assertEqual(line.get_label(), "Test")
+        np.testing.assert_array_equal(line.get_ydata(), self.data)
+
+    def test_all_nans(self) -> None:
+        self.assertEqual(plot.generic._plot_zoh(self.ax, self.time, np.full(4, np.nan), ".-"), [])
+        self.assertEqual(len(self.ax.lines), 0)
+
+    def test_strings(self) -> None:
+        (line,) = plot.generic._plot_zoh(self.ax, self.time, np.array(["on", "off", "on", "on"]), "-")
+        np.testing.assert_array_equal(line.get_ydata(orig=False), [0, 1, 0, 0])
+
+    def test_extra_args(self) -> None:
+        with self.assertRaisesRegex(AssertionError, "Unexpected positional arguments"):
+            plot.generic._plot_zoh(self.ax, self.time, self.data, ".-", "extra")
+
+    def test_time_plot(self) -> None:
+        for use_zoh, exp in ((True, "steps-post"), (False, "default")):
+            with self.subTest(use_zoh=use_zoh):
+                fig = plot.make_time_plot("Test", self.time, self.data, use_zoh=use_zoh)
+                self.assertEqual(fig.axes[0].lines[0].get_drawstyle(), exp)
+                plt.close(fig)
+
+    def test_difference_plot(self) -> None:
+        figs = plot.make_difference_plot(  # type: ignore[call-overload]
+            "Test", self.time, self.time, self.data, 2 * self.data, use_zoh=True
+        )
+        lines = [line for fig in figs for ax in fig.axes for line in ax.lines if len(np.ravel(line.get_xdata())) == 4]
+        self.assertGreaterEqual(len(lines), 3)
+        self.assertEqual({line.get_drawstyle() for line in lines}, {"steps-post"})
+        plot.close_all(figs)
+
+    def tearDown(self) -> None:
+        plt.close(self.fig)
 
 
 # %% plotting.make_time_plot
@@ -1397,6 +1456,14 @@ class Test_plotting_make_connected_sets(unittest.TestCase):
         Color by Quad
         Color by Magnitude
         Center Origin
+        No or hidden innovations
+        Colormaps
+        Magnitude ratio
+        Missing and empty data
+        Quiver
+        Datashader
+        Existing figure
+        Bad inputs
     """
 
     def setUp(self) -> None:
@@ -1421,6 +1488,135 @@ class Test_plotting_make_connected_sets(unittest.TestCase):
     def test_bad_inputs(self) -> None:
         with self.assertRaises(ValueError):
             plot.make_connected_sets(self.description, self.points, self.innovs, color_by="bad_option")
+
+    def _get_scatter(self) -> Any:
+        r"""Gets the predicted points, or the sightings if there aren't any innovations."""
+        assert self.fig is not None
+        return next(this for this in self.fig.axes[0].collections if isinstance(this, PathCollection))
+
+    def test_locations(self) -> None:
+        self.fig = plot.make_connected_sets(self.description, self.points, self.innovs, units="mm")
+        ax = self.fig.axes[0]
+        np.testing.assert_array_equal(ax.lines[0].get_xydata(), self.points.T)
+        predicts = (self.points - self.innovs).T
+        np.testing.assert_array_equal(self._get_scatter().get_offsets(), predicts)
+        segments = next(this for this in ax.collections if isinstance(this, LineCollection)).get_segments()
+        np.testing.assert_array_equal(segments, np.stack([self.points.T, predicts], axis=1))
+        self.assertEqual(ax.get_xlabel(), "FP X Loc [mm]")
+
+    def test_no_innovs(self) -> None:
+        for color_by, text in (("none", ""), ("density", " (Colored by Density)")):
+            with self.subTest(color_by=color_by):
+                self.fig = plot.make_connected_sets(self.description, self.points, None, color_by=color_by)
+                self.assertEqual(self.fig.axes[0].get_title(), self.description + text)
+                np.testing.assert_array_equal(self._get_scatter().get_offsets(), self.points.T)
+                self.assertEqual(len(self.fig.axes[0].lines), 0)
+                plt.close(self.fig)
+
+    def test_hide_innovs(self) -> None:
+        # can still color by the innovations
+        self.fig = plot.make_connected_sets(
+            self.description, self.points, self.innovs, hide_innovs=True, color_by="direction", legend_loc="none"
+        )
+        np.testing.assert_array_equal(self._get_scatter().get_offsets(), self.points.T)
+        self.assertEqual(len(self._get_scatter().get_facecolor()), 100)
+        self.assertEqual(len(self.fig.axes[0].lines), 0)
+        self.assertEqual(len(self.fig.axes), 2)
+        self.assertIsNone(self.fig.axes[0].get_legend())
+
+    def test_colormaps(self) -> None:
+        # either a color, or the first color from the colormap
+        for colormap, exp in (
+            (None, "xkcd:blue"),
+            ("xkcd:green", "xkcd:green"),
+            ("spring", "magenta"),
+            (plot.ColorMap("tab10", num_colors=10), "tab:blue"),
+        ):
+            with self.subTest(colormap=str(colormap)):
+                self.fig = plot.make_connected_sets(self.description, self.points[:, :4], self.innovs[:, :4], colormap=colormap)
+                np.testing.assert_allclose(self._get_scatter().get_facecolor(), [to_rgba(exp)])
+                plt.close(self.fig)
+
+    def test_mag_ratio(self) -> None:
+        points = np.zeros((2, 5))
+        innovs = np.array([[3.0, 6.0, np.nan, 30.0, 9.0], [4.0, 8.0, 0.0, 40.0, 12.0]])
+        for mag_ratio, exp in ((None, 50.0), (1.0, 50.0), (0.75, 15.0), (0.5, 10.0), (0.0, 5.0)):
+            with self.subTest(mag_ratio=mag_ratio):
+                self.fig = plot.make_connected_sets(
+                    self.description, points, innovs, color_by="magnitude", mag_ratio=mag_ratio, units="m", leg_scale="milli"
+                )
+                self.assertEqual(self.fig.axes[1].get_ylabel(), "Innovation Magnitude [mm]")
+                np.testing.assert_allclose(self.fig.axes[1].get_ylim(), (0.0, 1000.0 * exp))
+                plt.close(self.fig)
+
+    def test_empty(self) -> None:
+        empty = np.zeros((2, 0))
+        for color_by in ("none", "density", "direction", "magnitude"):
+            with self.subTest(color_by=color_by):
+                self.fig = plot.make_connected_sets(self.description, empty, empty, color_by=color_by)
+                self.assertEqual(len(self._get_scatter().get_offsets()), 0)
+                plt.close(self.fig)
+
+    def test_quiver(self) -> None:
+        self.fig = plot.make_connected_sets(self.description, self.points, self.innovs, add_quiver=True, quiver_scale=2.0)
+        quiver = next(this for this in self.fig.axes[0].collections if isinstance(this, Quiver))
+        np.testing.assert_array_equal(quiver.U, self.innovs[0])
+        np.testing.assert_array_equal(quiver.V, self.innovs[1])
+        self.assertEqual(quiver.scale, 2.0)
+
+    def test_quiver_no_innovs(self) -> None:
+        with self.assertRaisesRegex(ValueError, "You must have innovations"):
+            plot.make_connected_sets(self.description, self.points, None, add_quiver=True)
+
+    @unittest.skipIf(not HAVE_DS, "Skipping due to missing datashader dependency.")
+    def test_datashader(self) -> None:
+        prng = np.random.default_rng()
+        points = prng.uniform(-1.0, 1.0, (2, 3000))
+        innovs = 0.1 * prng.normal(size=points.shape)
+        for color_by, colormap, exp in (
+            ("none", None, {"color": "xkcd:blue"}),
+            ("none", "spring", {"color": "xkcd:blue"}),
+            ("density", "xkcd:red", {"color": "xkcd:red"}),
+            ("density", "spring", {"colormap": "spring"}),
+            ("direction", None, {"colormap": "hsv"}),
+            ("magnitude", "gray", {"colormap": "gray"}),
+        ):
+            with (
+                self.subTest(color_by=color_by, colormap=colormap),
+                patch("dstauffman.plotting.generic.add_datashaders", wraps=plot.add_datashaders) as mocker,
+            ):
+                self.fig = plot.make_connected_sets(
+                    self.description, points, innovs, color_by=color_by, colormap=colormap, use_datashader=True
+                )
+                (datashaders,) = mocker.call_args.args
+                self.assertEqual(len(datashaders), 2)
+                self.assertEqual({k: v for k, v in datashaders[0].items() if k in {"color", "colormap"}}, exp)
+                np.testing.assert_array_equal(datashaders[1]["data"], points[1] - innovs[1])
+                # only plots some of the points, but always includes the limits
+                offsets = np.asarray(self._get_scatter().get_offsets())
+                self.assertTrue(200 <= len(offsets) <= 208)
+                np.testing.assert_array_equal(np.max(offsets, axis=0), np.max(points - innovs, axis=1))
+                plt.close(self.fig)
+
+    @unittest.skipIf(not HAVE_DS, "Skipping due to missing datashader dependency.")
+    def test_datashader_few_points(self) -> None:
+        with patch("dstauffman.plotting.generic.add_datashaders") as mocker:
+            self.fig = plot.make_connected_sets(self.description, self.points, self.innovs, use_datashader=True)
+        mocker.assert_not_called()
+        self.assertEqual(len(self._get_scatter().get_offsets()), 100)
+
+    def test_fig_ax(self) -> None:
+        fig, ax = plt.subplots()
+        self.fig = fig
+        fig.suptitle("Overall")
+        self.assertIs(plot.make_connected_sets(self.description, self.points, self.innovs, fig_ax=(fig, ax)), fig)
+        self.assertEqual(ax.get_title(), self.description)
+        assert fig.canvas.manager is not None
+        self.assertEqual(fig.canvas.manager.get_window_title(), "Overall")
+
+    def test_color_without_innovs(self) -> None:
+        with self.assertRaisesRegex(AssertionError, "If no innovations are given"):
+            plot.make_connected_sets(self.description, self.points, None, color_by="direction")
 
     def tearDown(self) -> None:
         if self.fig:

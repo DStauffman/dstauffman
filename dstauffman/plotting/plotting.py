@@ -29,7 +29,6 @@ from dstauffman import (
     HAVE_NUMPY,
     histcounts,
     is_datetime,
-    np_digitize,
 )
 from dstauffman.plotting.generic import make_bar_plot, make_difference_plot, make_time_plot
 from dstauffman.plotting.support import (
@@ -1435,7 +1434,7 @@ def plot_histogram(  # noqa: C901
         data to bin into buckets
     bins : (A, ) ndarray
         boundaries of the bins to use for the histogram
-    counts : (A, ) ndarray, optional
+    counts : (A-1, ) ndarray, optional
         If specified, use this already processed counts instead of data
     opts : class Opts, optional
         plotting options
@@ -1460,9 +1459,9 @@ def plot_histogram(  # noqa: C901
     show_cdf : bool, optional, default is False
         Whether to draw the CDF result
     cdf_x : scalar or (B, ) ndarray
-        X values to draw lines at CDF
+        X values to draw lines at the CDF, labeled with the percentage of the data that is less than or equal to them
     cdf_y : scalar or (C, ) ndarray
-        Y values to draw lines at CDF
+        Y values to draw lines at the CDF, from 0 to 1, labeled with the first data point where it gets there
     cdf_colormap : str or matplotlib.colors.Colormap, optional
         Colors/colormap to use for CDF lines
     cdf_same_axis : bool, optional, default is False
@@ -1516,27 +1515,16 @@ def plot_histogram(  # noqa: C901
     if opts is None:
         opts = Opts()
     # convert inputs
-    if cdf_x is None:
-        num_cdf_x = 0
-    else:
-        try:
-            num_cdf_x = len(cdf_x)  # type: ignore[arg-type]
-        except TypeError:
-            cdf_x = [cdf_x]  # type: ignore[list-item]
-            num_cdf_x = 1
-    if cdf_y is None:
-        num_cdf_y = 0
-    else:
-        try:
-            num_cdf_y = len(cdf_y)  # type: ignore[arg-type]
-        except TypeError:
-            cdf_y = [cdf_y]  # type: ignore[list-item]
-            num_cdf_y = 1
+    all_cdf_x = [] if cdf_x is None else np.atleast_1d(cdf_x).tolist()
+    all_cdf_y = [] if cdf_y is None else np.atleast_1d(cdf_y).tolist()
+    num_cdf_x = len(all_cdf_x)
+    num_cdf_y = len(all_cdf_y)
     num_cdf = 1 if show_cdf else 0
     unit_pad = " " if units else ""
     legend_loc = kwargs.pop("legend_loc", opts.leg_spot)
     assert not bool(kwargs), f"Unexpected keyword arguments were passed in: {list(kwargs.keys())}."
     missing: int
+    data_size: int | float
     if counts is None:
         assert data is not None
         data_size = np.size(data)
@@ -1549,7 +1537,7 @@ def plot_histogram(  # noqa: C901
         missing = int(data_size - np.sum(counts))  # type: ignore[arg-type]
     else:
         assert data is None
-        data_size = int(np.sum(counts))
+        data_size = np.sum(counts).item()
         missing = 0
     if data_size == 0:
         # Handle empty data case for scaling and to avoid divide by zero
@@ -1557,6 +1545,20 @@ def plot_histogram(  # noqa: C901
     assert counts is not None, "counts should always be set from this point forward."
     num = np.size(bins)
     plotting_bins: _I | _N
+    data_bins: _I | _N  # edges in the units of the data, without any infinities
+    if use_exact_counts:
+        data_bins = np.arange(num + 1)
+    else:
+        data_bins = np.asanyarray(bins).copy()
+        is_inf = np.isinf(data_bins)
+        if np.any(is_inf):
+            # replace with the furthest data, but without going past any of the other bins
+            if data is None:
+                limits = np.array([-1e10, 1e10])
+            else:
+                limits = np.hstack([np.ravel(data), data_bins[~is_inf]])
+            data_bins[is_inf & (data_bins > 0)] = np.max(limits) if limits.size > 0 else 1.0
+            data_bins[is_inf & (data_bins < 0)] = np.min(limits) if limits.size > 0 else 0.0
     if normalize_spacing or use_exact_counts:
         xlab = [str(i) for i in bins]
         if use_exact_counts:
@@ -1565,13 +1567,7 @@ def plot_histogram(  # noqa: C901
             xlab += ["Unbinned Data"]
         plotting_bins = np.arange(num)
     else:
-        plotting_bins = np.asanyarray(bins).copy()
-        ix_pinf = np.isinf(plotting_bins) & (np.sign(plotting_bins) > 0)
-        ix_ninf = np.isinf(plotting_bins) & (np.sign(plotting_bins) < 0)
-        if np.any(ix_pinf):
-            plotting_bins[ix_pinf] = np.max(data) if data is not None else 1e10
-        if np.any(ix_ninf):
-            plotting_bins[ix_ninf] = np.min(data) if data is not None else -1e10
+        plotting_bins = data_bins
     rects = [Rectangle((plotting_bins[i], 0), plotting_bins[i + 1] - plotting_bins[i], counts[i]) for i in range(num - 1)]
     if missing > 0:
         rects.append(Rectangle((plotting_bins[-1], 0), 1, missing))
@@ -1602,7 +1598,8 @@ def plot_histogram(  # noqa: C901
     if cdf_same_axis:
         ax.set_ylim((0, data_size))
     else:
-        ax.set_ylim((0, 1.05 * np.max(counts)))  # type: ignore[arg-type]
+        max_count = np.max(counts)
+        ax.set_ylim((0, 1.05 * max_count if max_count > 0 else 1.0))  # type: ignore[arg-type]
     if normalize_spacing:
         ax.set_xticks(plotting_bins)
         ax.set_xticklabels(xlab)
@@ -1624,13 +1621,20 @@ def plot_histogram(  # noqa: C901
         p = Rectangle((0, 0), 1, 1, facecolor=color, linewidth=0, edgecolor="none")
         # create a transform with X in data units and Y in axes units
         trans = transforms.blended_transform_factory(ax.transData, ax.transAxes)
-        # create the CDF
+        # create the CDF, which starts at zero on the left side of the plot, and use its location in the units of the data
         if cdf_round_to_bin:
             cdf = np.hstack([0.0, np.cumsum(counts)]) / data_size
-            cdf_bin = plotting_bins
+            cdf_bin = data_bins
         else:
-            cdf = np.hstack([np.arange(data_size) / data_size, 1.0])
-            cdf_bin = np.hstack([0.0, np.sort(data)])  # type: ignore[assignment, list-item, type-var]
+            assert data is not None
+            sorted_data = np.sort(data, axis=None)
+            cdf = np.arange(sorted_data.size + 1) / data_size
+            cdf_bin = np.hstack([sorted_data[:1] if use_exact_counts else data_bins[:1], sorted_data])
+
+        def _get_x_loc(x: Any) -> Any:
+            """Convert from the units of the data to the location on the plot."""
+            return np.interp(x, data_bins, plotting_bins) if normalize_spacing else x
+
     if show_cdf:
         # plot the CDF
         if not cdf_same_axis:
@@ -1641,19 +1645,27 @@ def plot_histogram(  # noqa: C901
             ax3.set_ylabel("CDF Distribution [%]")
             ax3.tick_params(axis="y", colors=cm.get_color(color_ix))
         # Note: plot on transformed axes instead of ax3 to maintain constant pan/zoom
-        if normalize_spacing:
-            temp = np_digitize(cdf_bin, bins)
-            bins_temp = np.array([bins[t] for t in temp])
-            bins_plus = np.array([bins[t + 1] for t in temp])
-            cdf_scaled = temp + (cdf_bin - bins_temp) / (bins_plus - bins_temp)
-            ax.step(cdf_scaled, cdf, color=cm.get_color(color_ix), label="CDF", zorder=8, transform=trans)
-        else:
-            ax.step(cdf_bin, cdf, color=cm.get_color(color_ix), label="CDF", zorder=8, transform=trans)
+        # Note: with the actual data, each step is exactly at the data point
+        ax.step(
+            _get_x_loc(cdf_bin),
+            cdf,
+            color=cm.get_color(color_ix),
+            label="CDF",
+            zorder=8,
+            transform=trans,
+            where="pre" if cdf_round_to_bin else "post",
+        )
         color_ix += 1
-    if cdf_x is not None:
-        for this_x in cdf_x:  # type: ignore[union-attr]
-            this_ix = np.argmax(cdf_bin >= this_x)
-            this_bin = cdf_scaled[this_ix] if normalize_spacing else cdf_bin[this_ix]
+    if num_cdf_x > 0:
+        for this_x in all_cdf_x:
+            if cdf_round_to_bin:
+                # use the next bin edge, or the last one if past the end
+                this_ix = min(np.searchsorted(cdf_bin, this_x, side="left"), cdf_bin.size - 1)
+                this_bin = _get_x_loc(cdf_bin[this_ix])
+            else:
+                # use the amount of data that is less than or equal to this value
+                this_ix = np.searchsorted(sorted_data, this_x, side="right")
+                this_bin = _get_x_loc(this_x)
             this_cdf = cdf[this_ix]
             this_label = format(this_x, formatter) + unit_pad + units + "=" + format(100 * this_cdf, formatter) + "%"
             ax.plot(
@@ -1675,11 +1687,12 @@ def plot_histogram(  # noqa: C901
                 transform=trans,
             )
             color_ix += 1
-    if cdf_y is not None:
-        for this_cdf in cdf_y:  # type: ignore[union-attr]
-            this_ix = np.argmax(cdf >= this_cdf)
+    if num_cdf_y > 0:
+        for this_cdf in all_cdf_y:
+            # use the last point if it never gets there, such as from round-off
+            this_ix = min(np.searchsorted(cdf, this_cdf, side="left"), cdf.size - 1)
             this_label = format(100 * this_cdf, formatter) + "%=" + format(cdf_bin[this_ix], formatter) + unit_pad + units
-            this_bin = cdf_scaled[this_ix] if normalize_spacing else cdf_bin[this_ix]
+            this_bin = _get_x_loc(cdf_bin[this_ix])
             ax.axvline(this_bin, label=this_label, color=cm.get_color(color_ix), zorder=9)
             ax.plot(this_bin, cdf[this_ix], marker="x", color=cm.get_color(color_ix), label="", zorder=10, transform=trans)
             color_ix += 1

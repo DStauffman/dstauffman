@@ -2302,13 +2302,11 @@ def save_figs_to_pdf(
     assert isinstance(figs, list)
     assert len(figs) > 0, "There must be at least one figure to create a PDF from."
 
-    creation_date = dt.datetime.now().strftime("%Y-%m-%d %H-%M-%S")
+    # Use the highest resolution, as the horizontal and vertical directions are always plotted the same
     if dpi is None:
-        dpi = 2 * (int(plt.rcParams["figure.dpi"]),)
-    elif isinstance(dpi, int):
-        dpi = (dpi, dpi)
-    else:
-        pass
+        dpi = int(plt.rcParams["figure.dpi"])
+    elif not isinstance(dpi, int):
+        dpi = max(dpi)
 
     # Created PDF (rasterized form)
     if rasterized:
@@ -2318,25 +2316,21 @@ def save_figs_to_pdf(
         for fig in figs:
             plt.figure(fig)
             img_buf = io.BytesIO()
-            plt.savefig(img_buf, format="png")
+            plt.savefig(img_buf, format="png", dpi=dpi)
             image_png = Image.open(img_buf)
             image_with_background = Image.new("RGB", image_png.size, (255, 255, 255))
             image_with_background.paste(image_png, mask=image_png.split()[3])  # 3 is the alpha channel
             img_list.append(image_with_background)
             img_bufs.append(img_buf)
-        # save to PDF
-        resolution = max(int(x * d) for x, d in zip(plt.rcParams["figure.figsize"], dpi))  # TODO: why is max necessary?
+        # save to PDF, where the creation and modification dates are included automatically
         img_list[0].save(
             filename,
             "PDF",
             save_all=True,
             append_images=img_list[1:],
-            dpi=dpi,
-            resolution=resolution,
+            resolution=dpi,
             title="PDF Figures",
             author=get_username(),
-            creationDate=creation_date,
-            modDate=creation_date,
         )
         for img_buf in img_bufs:
             img_buf.close()
@@ -2347,12 +2341,13 @@ def save_figs_to_pdf(
         for fig in figs:
             pdf.savefig(fig)
 
-        # Set metadata for PDF file
+        # Set metadata for PDF file, using UTC as matplotlib gets the offset wrong for some time zones
+        current_time = dt.datetime.now(dt.UTC)
         d = pdf.infodict()
         d["Title"] = "PDF Figures"
         d["Author"] = get_username()
-        d["CreationDate"] = creation_date
-        d["ModDate"] = creation_date
+        d["CreationDate"] = current_time
+        d["ModDate"] = current_time
 
 
 # %% Functions - save_images_to_pdf

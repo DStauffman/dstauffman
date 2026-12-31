@@ -49,6 +49,7 @@ from dstauffman.plotting.support import (
 
 if HAVE_MPL:
     from matplotlib.collections import LineCollection
+    from matplotlib.colors import is_color_like
     import matplotlib.pyplot as plt
 if HAVE_NUMPY:
     import numpy as np
@@ -2250,11 +2251,12 @@ def make_connected_sets(
     leg_scale : str, optional, default is "unity"
         Amount to scale the colorbar legend
     colormap : str, optional
-        Name to use instead of the default colormaps, which depend on the mode
+        Name to use instead of the default colormaps, which depend on the mode. If all the points are the same color, then
+        this can also be the name of a color, otherwise it uses the first color in the colormap
     use_datashader : bool, optional, default is False
         Whether to use datashader to calculate colors by pixels for large datasets
     add_quiver : bool, optional, default is False
-        Whether to add matplotlib quiver lines to the plot
+        Whether to add matplotlib quiver lines to the plot, which needs innovations
     quiver_scale : float, optional
         quiver line scale factor
     fig_ax : (fig, ax) tuple, optional
@@ -2268,7 +2270,7 @@ def make_connected_sets(
     Raises
     ------
     ValueError
-        If color_by is not one of the allowed options
+        If color_by is not one of the allowed options, or if adding quiver lines without any innovations
 
     Examples
     --------
@@ -2299,6 +2301,8 @@ def make_connected_sets(
     null_options = {"none", "density"}
 
     # calculations
+    if add_quiver and innovs is None:
+        raise ValueError("You must have innovations to be able to add the quiver lines.")
     if innovs is None:
         assert color_by in null_options, 'If no innovations are given, then you must color by "none" or "density".'
         plot_innovs = False
@@ -2338,7 +2342,17 @@ def make_connected_sets(
     # fmt: off
     if color_by in null_options:
         colors_line = "xkcd:red"
-        colors_pred = "xkcd:blue" if colormap is None else colormap
+        ds_color    = "xkcd:blue"
+        if colormap is None:
+            colors_pred = "xkcd:blue"
+        elif is_color_like(colormap):
+            colors_pred = colormap
+            ds_color    = colormap  # type: ignore[assignment]
+        else:
+            single_cmap = colormap if isinstance(colormap, ColorMap) else ColorMap(colormap, low=0, high=1)
+            colors_pred = (single_cmap.get_color(0),)
+            if color_by == "density" and isinstance(colormap, str):
+                ds_color = colormap
         if color_by == "none":
             extra_text = ""
             ds_value   = np.zeros(points.shape[1])
@@ -2347,7 +2361,6 @@ def make_connected_sets(
             ds_value   = None
         ds_low      = None
         ds_high     = None
-        ds_color    = "xkcd:blue"
     elif color_by == "direction":
         polar_ang   = RAD2DEG * np.arctan2(innovs[1, :], innovs[0, :])  # type: ignore[index]
         innov_cmap  = ColorMap("hsv" if colormap is None else colormap, low=-180, high=180)  # hsv or twilight?
@@ -2361,11 +2374,13 @@ def make_connected_sets(
     elif color_by == "magnitude":
         (new_units, unit_conv) = get_unit_conversion(leg_scale, units)
         innov_mags = unit_conv * np.sqrt(np.sum(innovs**2, axis=0))  # type: ignore[operator]  # ty: ignore[unsupported-operator]
-        if mag_ratio is None:
-            max_innov = np.max(innov_mags)
+        sorted_innovs = np.sort(innov_mags[~np.isnan(innov_mags)])
+        if sorted_innovs.size == 0:
+            max_innov = 0.0
+        elif mag_ratio is None:
+            max_innov = sorted_innovs[-1]
         else:
-            sorted_innovs = np.sort(innov_mags)
-            max_innov = sorted_innovs[int(np.ceil(mag_ratio * innov_mags.size)) - 1] if innov_mags.size > 0 else 0  # type: ignore[assignment]
+            max_innov = sorted_innovs[max(int(np.ceil(mag_ratio * sorted_innovs.size)) - 1, 0)]
         innov_cmap  = ColorMap(colormap="autumn_r" if colormap is None else colormap, low=0, high=max_innov)
         colors_line = tuple(innov_cmap.get_color(x) for x in innov_mags[ix])
         colors_pred = colors_line
@@ -2391,7 +2406,7 @@ def make_connected_sets(
         fig.canvas.manager.set_window_title(sup.get_text())
 
     # build datashader information for use later
-    color_key = "color" if ds_color.startswith("xkcd") else "colormap"
+    color_key = "color" if color_by in null_options and is_color_like(ds_color) else "colormap"
     if use_datashader and points.shape[1] >= datashader_pts:
         datashaders.append(
             {

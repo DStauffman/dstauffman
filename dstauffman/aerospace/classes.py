@@ -15,10 +15,10 @@ import doctest
 from typing import Any, Literal, NotRequired, overload, TYPE_CHECKING, TypedDict, Unpack
 import unittest
 
-from dstauffman import chop_time, Frozen, HAVE_H5PY, HAVE_NUMPY, is_datetime, load_method, NP_DATETIME_FORM, save_method
+from slog import is_dunder
 
-if HAVE_H5PY:
-    import h5py
+from dstauffman import chop_time, Frozen, HAVE_NUMPY, load_hdf5, load_method, save_hdf5, save_method
+
 if HAVE_NUMPY:
     import numpy as np
 if TYPE_CHECKING:
@@ -42,6 +42,17 @@ if TYPE_CHECKING:
 
 
 # %% Support Functions
+def _set_loaded_fields(out: Any, fields: dict[str, Any]) -> None:
+    r"""Sets the fields that were loaded from a file, where the channels are converted from an array to a list."""
+    for key, value in fields.items():
+        if is_dunder(key):
+            continue
+        if key == "chan":
+            # files converted from the older format still have the channels as bytes
+            value = [x.decode("utf-8") if isinstance(x, bytes) else x for x in value]  # noqa: PLW2901
+        setattr(out, key, value)
+
+
 @overload
 def _chop_wrapper[T](
     orig: T,
@@ -491,43 +502,13 @@ class Kf(Frozen):
         [0. 1. 2.]
 
         """
-        # exit if no filename is given
-        if filename is None:
-            return
-        # Save data
-        value: Any
-        with h5py.File(filename, "w") as file:
-            grp = file.create_group("self")
-            for key in vars(self):
-                if key == "_subclasses":
-                    # TODO: update to always write this field first
-                    value = [x.encode("utf-8") for x in getattr(self, key)]
-                    grp.create_dataset(key, data=value)
-                elif key in self._subclasses:
-                    # handle substructures
-                    sub = getattr(self, key)
-                    inner_grp = grp.create_group(key)
-                    for subkey in vars(sub):
-                        value = getattr(sub, subkey)
-                        if value is not None:
-                            if subkey == "chan":
-                                value = [x.encode("utf-8") for x in value]
-                            elif subkey == "time" and is_datetime(value):
-                                value = value.copy().astype(np.int64)
-                            inner_grp.create_dataset(subkey, data=value)
-                else:
-                    # normal values
-                    value = getattr(self, key)
-                    if value is not None:
-                        # special case to handle lists of strings
-                        if key == "chan":
-                            value = [x.encode("utf-8") for x in value]
-                        elif key == "time" and is_datetime(value):
-                            value = value.copy().astype(np.int64)
-                        grp.create_dataset(key, data=value)
+        # use dictionaries for the substructures, so that they can be any type of class
+        data = {key: vars(value) if key in self._subclasses else value for key, value in vars(self).items()}
+        data["_subclasses"] = sorted(self._subclasses)
+        save_hdf5(data, filename)
 
     @classmethod
-    def load(cls, filename: Path | None = None, subclasses: _Sets = frozenset({"innov"})) -> Kf:
+    def load(cls, filename: Path | None = None) -> Kf:
         r"""
         Load the object from disk.
 
@@ -535,8 +516,6 @@ class Kf(Frozen):
         ----------
         filename : class pathlib.Path
             Name of the file to load
-        subclasses : set of str, optional
-            Names of the fields that are data structures with their own fields, default is just "innov"
 
         Returns
         -------
@@ -547,6 +526,10 @@ class Kf(Frozen):
         ------
         ValueError
             If no filename is given
+
+        Notes
+        -----
+        #.  Custom innovations are loaded as KfInnov, as the type of the class is not saved in the file.
 
         Examples
         --------
@@ -563,37 +546,16 @@ class Kf(Frozen):
         [0. 1. 2.]
 
         """
-        if filename is None:
-            raise ValueError("No file specified to load.")
-        # Load data
-        out = cls()  # TODO: dynamically determine subclass field names and pv option?
-        with h5py.File(filename, "r") as file:
-            for grp in file.values():  # pylint: disable=too-many-nested-blocks
-                for field in grp:
-                    if field in subclasses:
-                        inner_grp = grp[field]
-                        for subfield in inner_grp:
-                            value = inner_grp[subfield][()]
-                            if subfield == "chan":
-                                value = [x.decode("utf-8") for x in value]
-                            elif subfield == "time":
-                                if value.dtype == np.int64:
-                                    value = value.view(NP_DATETIME_FORM)
-                            elif isinstance(value, bytes):
-                                value = value.decode("utf-8")
-                            setattr(getattr(out, field), subfield, value)
-                    else:
-                        value = grp[field][()]
-                        if field == "_subclasses":
-                            value = frozenset(x.decode("utf-8") for x in value)
-                        elif field == "chan":
-                            value = [x.decode("utf-8") for x in value]
-                        elif field == "time":
-                            if value.dtype == np.int64:
-                                value = value.view(NP_DATETIME_FORM)
-                        elif isinstance(value, bytes):
-                            value = value.decode("utf-8")
-                        setattr(out, field, value)
+        data = load_hdf5(None, filename)
+        fields = {key: value for key, value in vars(data).items() if not is_dunder(key)}
+        # the substructures are the only fields that are loaded as classes
+        subclasses = frozenset(key for key, value in fields.items() if isinstance(value, type))
+        out = cls() if subclasses == {"innov"} else cls(innov_class=dict.fromkeys(subclasses, KfInnov))
+        for key, value in fields.items():
+            if key in subclasses:
+                _set_loaded_fields(getattr(out, key), vars(value))
+            elif key != "_subclasses":
+                _set_loaded_fields(out, {key: value})
         return out
 
     def combine(self, kf2: Kf, /, *, inplace: bool = False) -> Kf:
@@ -841,13 +803,7 @@ class KfRecord(Frozen):
         [0. 1. 2.]
 
         """
-        orig_time = self.time
-        if orig_time is not None and is_datetime(orig_time):
-            self.time = orig_time.view(np.int64)  # type: ignore[assignment]
-        try:
-            save_method(self, filename=filename)
-        finally:
-            self.time = orig_time
+        save_method(self, filename=filename)
 
     @classmethod
     def load(cls, filename: Path | None = None) -> KfRecord:
@@ -884,10 +840,7 @@ class KfRecord(Frozen):
         [0. 1. 2.]
 
         """
-        out: KfRecord = load_method(cls, filename=filename)
-        if out.time is not None and out.time.dtype == np.int64:
-            out.time = out.time.view(NP_DATETIME_FORM)
-        return out
+        return load_method(cls, filename)
 
     def combine(self, kfrecord2: KfRecord, /, *, inplace: bool = False) -> KfRecord:
         r"""
