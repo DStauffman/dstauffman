@@ -152,6 +152,33 @@ _LEG_FORMAT = "{:1.3f}"
 _TRUTH_COLOR = "k"
 
 
+# %% _get_active_states
+def _get_active_states(kf: Kf, field: str) -> _I:
+    r"""Gets the state number for each row of the given field, which is every row when they aren't specified."""
+    if getattr(kf, "active", None) is not None:
+        return np.asanyarray(kf.active)
+    data = getattr(kf, field)
+    return np.arange(0 if data is None else data.shape[0])
+
+
+# %% _get_state_names
+def _get_state_names(num_chan: int, kf1: Kf, kf2: Kf) -> list[str]:
+    r"""Gets a name for each state number, using the names from the first filter when they are in both."""
+    names = [f"Channel {i}" for i in range(num_chan)]
+    for kf in (kf2, kf1):
+        if not kf.chan:
+            continue
+        active = getattr(kf, "active", None)
+        if active is not None and len(kf.chan) == len(active):
+            # the names are only for the active states
+            for state, name in zip(active, kf.chan):
+                names[state] = name
+        else:
+            # the names are for every state number
+            names[: len(kf.chan)] = kf.chan
+    return names
+
+
 # %% Functions - minimize_names
 def minimize_names(names: tuple[str, ...], *, sep: str = ",") -> str:
     r"""
@@ -206,33 +233,6 @@ def minimize_names(names: tuple[str, ...], *, sep: str = ",") -> str:
     else:
         match = i + 1
     return names[0][:match] + sep.join(name[match:] for name in names)
-
-
-# %% _get_active_states
-def _get_active_states(kf: Kf, field: str) -> _I:
-    r"""Gets the state number for each row of the given field, which is every row when they aren't specified."""
-    if getattr(kf, "active", None) is not None:
-        return np.asanyarray(kf.active)
-    data = getattr(kf, field)
-    return np.arange(0 if data is None else data.shape[0])
-
-
-# %% _get_state_names
-def _get_state_names(num_chan: int, kf1: Kf, kf2: Kf) -> list[str]:
-    r"""Gets a name for each state number, using the names from the first filter when they are in both."""
-    names = [f"Channel {i}" for i in range(num_chan)]
-    for kf in (kf2, kf1):
-        if not kf.chan:
-            continue
-        active = getattr(kf, "active", None)
-        if active is not None and len(kf.chan) == len(active):
-            # the names are only for the active states
-            for state, name in zip(active, kf.chan):
-                names[state] = name
-        else:
-            # the names are for every state number
-            names[: len(kf.chan)] = kf.chan
-    return names
 
 
 # %% plot_quaternion

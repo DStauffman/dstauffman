@@ -61,7 +61,7 @@ from dstauffman import (
     ONE_DAY,
     zero_order_hold,
 )
-from dstauffman.utils import _have_display
+from dstauffman.utils import have_display
 
 if HAVE_MPL:
     import matplotlib as mpl
@@ -210,8 +210,7 @@ if HAVE_MPL:
     plt.rcParams["date.autoformatter.minute"] = "%H:%M:%S"  # makes seconds show, and not day, default is "%d %H:%M"
 
 # Whether a display exists to draw on or not
-# TODO: make this public?
-_HAVE_DISPLAY = _have_display()
+_HAVE_DISPLAY = have_display()
 
 _QUALITATIVE_COLORMAPS: frozenset[str] = frozenset(
     {"Pastel1", "Pastel2", "Paired", "Accent", "Dark2", "Set1", "Set2", "Set3", "tab10", "tab20", "tab20b", "tab20c"}

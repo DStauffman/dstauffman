@@ -37,6 +37,7 @@ from dstauffman import (
     parfor_wrapper,
     pprint_dict,
     SaveAndLoad,
+    sum_squares,
 )
 
 if HAVE_NUMPY:
@@ -52,7 +53,7 @@ else:
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from numpy.typing import ArrayLike, NDArray
+    from numpy.typing import NDArray
 
     _I = NDArray[np.int_]
     _N = NDArray[np.floating]
@@ -589,73 +590,6 @@ def _print_divider(new_line: bool = True, level: int = LogLevel.L5) -> None:
     if new_line:
         logger.log(level, " ")
     logger.log(level, "******************************")
-
-
-# %% Functions - _calc_sum_squares
-@overload
-def _calc_sum_squares(data: ArrayLike, axis: None = ..., keepdims: bool = ..., ignore_nans: bool = ...) -> float | int: ...
-@overload
-def _calc_sum_squares(data: ArrayLike, axis: int, keepdims: Literal[False] = ..., ignore_nans: bool = ...) -> _Number: ...
-@overload
-def _calc_sum_squares(data: ArrayLike, axis: int, keepdims: Literal[True], ignore_nans: bool = ...) -> NDArray: ...
-def _calc_sum_squares(data: ArrayLike, axis: int | None = None, keepdims: bool = False, ignore_nans: bool = False) -> _Number:
-    r"""
-    Calculate the sum of squares of a number series.
-
-    Parameters
-    ----------
-    data : array_like
-        input data
-    axis : int, optional
-        Axis along which RMS is computed. The default is to compute the RMS of the flattened array.
-    keepdims : bool, optional
-        If true, the axes which are reduced are left in the result as dimensions with size one.
-        With this option, the result will broadcast correctly against the original `data`.
-    ignore_nans : bool, optional, default is False
-        Whether to ignore NaNs when doing the sum
-
-    Returns
-    -------
-    out : ndarray
-        RSS results
-
-    See Also
-    --------
-    numpy.sum, numpy.nansum, numpy.conj
-
-    Notes
-    -----
-    #.  Written by David C. Stauffer in April 2016.
-
-    Examples
-    --------
-    >>> from dstauffman.estimation.batch import _calc_sum_squares
-    >>> out = _calc_sum_squares([0, 1, 0, -1])
-    >>> print(out)
-    2
-
-    """
-    # check for empty data
-    if not np.isscalar(data) and len(data) == 0:  # type: ignore[arg-type]
-        return np.nan
-    # do the root-mean-square, but use x * conj(x) instead of square(x) to handle complex numbers correctly
-    if not ignore_nans:
-        out = np.sum(data * np.conj(data), axis=axis, keepdims=keepdims)  # type: ignore[call-overload]
-    # check for all NaNs case
-    elif np.all(np.isnan(data)):
-        if axis is None:
-            out = np.nan
-        else:
-            assert isinstance(data, np.ndarray)
-            if keepdims:
-                shape = (*data.shape[:axis], 1, *data.shape[axis + 1 :])
-            else:
-                shape = (*data.shape[:axis], *data.shape[axis + 1 :])
-            out = np.full(shape, np.nan)
-    else:
-        out = np.nansum(data * np.conj(data), axis=axis, keepdims=keepdims)  # type: ignore[call-overload]
-    # return the result
-    return out  # type: ignore[no-any-return]
 
 
 # %% _function_wrapper
@@ -1332,7 +1266,7 @@ def _dogleg_search(  # pylint: disable=too-many-positional-arguments  # noqa: PL
         bpe_results.num_evals += 1
 
         # evaluate the cost function at the new parameter values
-        sum_sq_innov = _calc_sum_squares(innovs, ignore_nans=True)
+        sum_sq_innov = sum_squares(innovs, ignore_nans=True)
         trial_cost = 0.5 * (sum_sq_innov + log_det_B) if opti_opts.is_max_like else 0.5 * sum_sq_innov
 
         # check if this step actually an improvement
@@ -1679,7 +1613,7 @@ def run_bpe(opti_opts: OptiOpts) -> tuple[BpeResults, Any]:
     # initialize current results
     # fmt: off
     cur_results.trust_rad = opti_opts.trust_radius
-    cur_results.cost      = 0.5 * _calc_sum_squares(cur_results.innovs, ignore_nans=True)
+    cur_results.cost      = 0.5 * sum_squares(cur_results.innovs, ignore_nans=True)
     cur_results.params    = opti_opts.get_param_func(names=names, **model_args)
     assert cur_results.params is not None
 
@@ -1773,7 +1707,7 @@ def run_bpe(opti_opts: OptiOpts) -> tuple[BpeResults, Any]:
         return_results=True,
     )
     bpe_results.num_evals += 1
-    cur_results.cost = 0.5 * _calc_sum_squares(cur_results.innovs, ignore_nans=True)
+    cur_results.cost = 0.5 * sum_squares(cur_results.innovs, ignore_nans=True)
     bpe_results.final_innovs = cur_results.innovs.copy()
     bpe_results.final_params = cur_results.params.copy()
     bpe_results.final_cost   = cur_results.cost  # fmt: skip

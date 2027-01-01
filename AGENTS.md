@@ -46,7 +46,8 @@
 
 ## Command-Line Interface
 - The installed console script is `dcs`, implemented by `dstauffman.__main__:main`.
-- Commands currently include `coverage`, `enforce`, `help`, `make_init`, `tests`, and `version`.
+- Commands currently include `coverage`, `help`, `tests`, and `version`.
+- The `enforce` and `make_init` commands moved to the separate `drepo` repository.
 - Place new command functionality in `dstauffman/commands/` and expose it through the existing command dispatch pattern when appropriate.
 
 ## Code Style Guidelines
@@ -72,6 +73,7 @@ from .local_helper import helper_function
 
 ### Formatting
 - Maximum line length is 128 characters.
+- Always wrap `__init__.py` files at 100 characters. Fill each line before continuing it with a backslash, and align the continued names with the first one.
 - Use four spaces for indentation and double quotes for strings.
 - Let Black or Ruff format code; do not manually fight the formatter.
 - Prefer trailing commas in multiline literals and calls to keep diffs small.
@@ -89,6 +91,12 @@ from .local_helper import helper_function
 - Constants use `UPPERCASE_WITH_UNDERSCORES`.
 - Avoid single-letter names except in short loops or conventional mathematical contexts.
 - Use one leading underscore for internal names. Use double underscores only when name mangling is genuinely intended.
+
+### Order Within a Module
+- Define classes before functions, and private before public within each: private classes, public classes, private functions, and then public functions.
+- This applies to module-level definitions, including in scripts, but not to the methods within a class.
+- In test files, put the helpers in this same order, and then the test classes.
+- The only exception is when Python needs an item to exist first, such as a base class, decorator or default value.
 
 ### Errors and Logging
 - Raise specific, informative exceptions rather than returning error codes.

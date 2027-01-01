@@ -144,7 +144,7 @@ class Test_run_pytests(unittest.TestCase):
         with (
             patch.dict(os.environ),
             patch.dict(sys.modules, {"qtpy": MagicMock(), "qtpy.QtWidgets": widgets}),
-            patch("dstauffman.repos._have_display", return_value=display),
+            patch("dstauffman.repos.have_display", return_value=display),
             patch("dstauffman.repos.pytest.main", return_value=exit_code) as mock_main,
         ):
             os.environ.pop("QT_QPA_PLATFORM", None)

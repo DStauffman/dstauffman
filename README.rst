@@ -123,9 +123,7 @@ For any of the given commands, you can get more information with a '-h' or '--he
 The following commands are available:
 
 * coverage
-* enforce
 * help
-* make_init
 * tests
 * version
 

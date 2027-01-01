@@ -91,6 +91,128 @@ def _frozen(set_: Callable) -> Callable:
     return set_attr
 
 
+# %% Classes - Frozen
+class Frozen:
+    r"""
+    Frozen class that doesn't allow new attributes.
+
+    Subclasses of Frozen are frozen, i.e. it is impossible to add new attributes to them or their
+    instances.
+
+    Methods
+    -------
+    pprint : Displays a pretty print version of the class.
+
+    Raises
+    ------
+    AttributeError
+        If you try to add a new attribute outside of the initializer
+
+    Examples
+    --------
+    >>> from dstauffman import Frozen
+    >>> class Data(Frozen):
+    ...     def __init__(self):
+    ...         self.value = 1
+    >>> data = Data()
+    >>> data.value = 2
+    >>> try:
+    ...     data.valeu = 3  # misspelled
+    ... except AttributeError:
+    ...     print("Not allowed")
+    Not allowed
+
+    """
+
+    # freeze the set attributes function based on the above `frozen` funcion
+    __setattr__ = _frozen(object.__setattr__)
+
+    class __metaclass__(type):  # noqa: N801
+        __setattr__ = _frozen(type.__setattr__)
+
+    @overload
+    def pprint(self: Any, return_text: Literal[True], **kwargs: Unpack[_PPrintKwArgs]) -> str: ...
+    @overload
+    def pprint(self: Any, return_text: Literal[False], **kwargs: Unpack[_PPrintKwArgs]) -> None: ...
+    @overload
+    def pprint(  # ty: ignore[inconsistent-overload-implementation]
+        self: Any, **kwargs: Unpack[_PPrintKwArgs]
+    ) -> str | None: ...
+    def pprint(self: Any, return_text: bool = False, **kwargs: Unpack[_PPrintKwArgs]) -> str | None:
+        r"""
+        Displays a pretty print version of the class.
+
+        Parameters
+        ----------
+        return_text : bool, optional, default is False
+            Whether to return the text
+        **kwargs : dict
+            Additional arguments to pass to `pprint_dict`, such as {"name", "indent", "align", "disp", "exclude"}
+
+        Returns
+        -------
+        str
+            Text that was displayed, only returned if return_text is True
+
+        Examples
+        --------
+        >>> from dstauffman import Frozen
+        >>> class Data(Frozen):
+        ...     def __init__(self):
+        ...         self.a = 1
+        ...         self.bb = "two"
+        >>> data = Data()
+        >>> data.pprint(indent=2)
+        Data
+          a  = 1
+          bb = two
+
+        """
+        name = kwargs.pop("name") if "name" in kwargs else self.__class__.__name__
+        text = pprint_dict(self.__dict__, name=name, **kwargs)  # type: ignore[misc]
+        return text if return_text else None
+
+
+# %% MetaClasses - SaveAndLoad
+class SaveAndLoad(type):
+    r"""
+    Metaclass to add "save" and "load" methods to the given class.
+
+    Notes
+    -----
+    #.  See `save_method` and `load_method` for the options to the methods that are added.
+
+    Examples
+    --------
+    >>> from dstauffman import SaveAndLoad
+    >>> from pathlib import Path
+    >>> from tempfile import TemporaryDirectory
+    >>> import numpy as np
+    >>> class Data(metaclass=SaveAndLoad):
+    ...     def __init__(self):
+    ...         self.x = np.array([1.0, 2.0, 3.0])
+    ...         self.y = np.zeros(3)
+    >>> data = Data()
+    >>> data.y[:] = [4.0, 5.0, 6.0]
+    >>> with TemporaryDirectory() as folder:
+    ...     filename = Path(folder) / "data.hdf5"
+    ...     data.save(filename)
+    ...     data2 = Data.load(filename)
+    >>> print(data2.y)
+    [4. 5. 6.]
+
+    """
+
+    def __init__(cls, name: Any, bases: Any, dct: Any) -> None:
+        r"""Add the "save" and "load" classes if they are not already present."""
+        if not hasattr(cls, "save"):
+            cls.save = save_method
+        if not hasattr(cls, "load"):
+            cls.load = classmethod(load_method)  # type: ignore[var-annotated]
+
+        super().__init__(name, bases, dct)
+
+
 # %% Methods - save_hdf5
 def save_hdf5(
     self: Any,
@@ -739,128 +861,6 @@ def subsample_class(self: Any, skip: int = 30, start: int = 0, skip_fields: froz
             continue
         if (old := getattr(self, key)) is not None:
             setattr(self, key, old[..., start::skip])
-
-
-# %% Classes - Frozen
-class Frozen:
-    r"""
-    Frozen class that doesn't allow new attributes.
-
-    Subclasses of Frozen are frozen, i.e. it is impossible to add new attributes to them or their
-    instances.
-
-    Methods
-    -------
-    pprint : Displays a pretty print version of the class.
-
-    Raises
-    ------
-    AttributeError
-        If you try to add a new attribute outside of the initializer
-
-    Examples
-    --------
-    >>> from dstauffman import Frozen
-    >>> class Data(Frozen):
-    ...     def __init__(self):
-    ...         self.value = 1
-    >>> data = Data()
-    >>> data.value = 2
-    >>> try:
-    ...     data.valeu = 3  # misspelled
-    ... except AttributeError:
-    ...     print("Not allowed")
-    Not allowed
-
-    """
-
-    # freeze the set attributes function based on the above `frozen` funcion
-    __setattr__ = _frozen(object.__setattr__)
-
-    class __metaclass__(type):  # noqa: N801
-        __setattr__ = _frozen(type.__setattr__)
-
-    @overload
-    def pprint(self: Any, return_text: Literal[True], **kwargs: Unpack[_PPrintKwArgs]) -> str: ...
-    @overload
-    def pprint(self: Any, return_text: Literal[False], **kwargs: Unpack[_PPrintKwArgs]) -> None: ...
-    @overload
-    def pprint(  # ty: ignore[inconsistent-overload-implementation]
-        self: Any, **kwargs: Unpack[_PPrintKwArgs]
-    ) -> str | None: ...
-    def pprint(self: Any, return_text: bool = False, **kwargs: Unpack[_PPrintKwArgs]) -> str | None:
-        r"""
-        Displays a pretty print version of the class.
-
-        Parameters
-        ----------
-        return_text : bool, optional, default is False
-            Whether to return the text
-        **kwargs : dict
-            Additional arguments to pass to `pprint_dict`, such as {"name", "indent", "align", "disp", "exclude"}
-
-        Returns
-        -------
-        str
-            Text that was displayed, only returned if return_text is True
-
-        Examples
-        --------
-        >>> from dstauffman import Frozen
-        >>> class Data(Frozen):
-        ...     def __init__(self):
-        ...         self.a = 1
-        ...         self.bb = "two"
-        >>> data = Data()
-        >>> data.pprint(indent=2)
-        Data
-          a  = 1
-          bb = two
-
-        """
-        name = kwargs.pop("name") if "name" in kwargs else self.__class__.__name__
-        text = pprint_dict(self.__dict__, name=name, **kwargs)  # type: ignore[misc]
-        return text if return_text else None
-
-
-# %% MetaClasses - SaveAndLoad
-class SaveAndLoad(type):
-    r"""
-    Metaclass to add "save" and "load" methods to the given class.
-
-    Notes
-    -----
-    #.  See `save_method` and `load_method` for the options to the methods that are added.
-
-    Examples
-    --------
-    >>> from dstauffman import SaveAndLoad
-    >>> from pathlib import Path
-    >>> from tempfile import TemporaryDirectory
-    >>> import numpy as np
-    >>> class Data(metaclass=SaveAndLoad):
-    ...     def __init__(self):
-    ...         self.x = np.array([1.0, 2.0, 3.0])
-    ...         self.y = np.zeros(3)
-    >>> data = Data()
-    >>> data.y[:] = [4.0, 5.0, 6.0]
-    >>> with TemporaryDirectory() as folder:
-    ...     filename = Path(folder) / "data.hdf5"
-    ...     data.save(filename)
-    ...     data2 = Data.load(filename)
-    >>> print(data2.y)
-    [4. 5. 6.]
-
-    """
-
-    def __init__(cls, name: Any, bases: Any, dct: Any) -> None:
-        r"""Add the "save" and "load" classes if they are not already present."""
-        if not hasattr(cls, "save"):
-            cls.save = save_method
-        if not hasattr(cls, "load"):
-            cls.load = classmethod(load_method)  # type: ignore[var-annotated]
-
-        super().__init__(name, bases, dct)
 
 
 # %% Unit test

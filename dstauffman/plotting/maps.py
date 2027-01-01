@@ -46,6 +46,33 @@ if TYPE_CHECKING:
         land_colormap: NotRequired[str]
 
 
+# %% Functions - _get_land_info
+def _get_land_info(
+    map_data: dict[str, _M] | None, map_colors: dict[str, int | str] | None, *, units: str, land_colors: str
+) -> tuple[dict[str, _M], dict[str, int | str]]:
+    r"""Gets the land borders in the desired units and the colors to use, loading the default ones when not specified."""
+    default_colors: dict[str, int] | None = None
+    if map_data is None:
+        map_data, _, default_colors = get_map_data()
+        if units == "rad":
+            map_data = {name: DEG2RAD * data for name, data in map_data.items()}
+    if map_colors is None:
+        map_colors = {}
+        if land_colors == "multi":
+            if default_colors is None:
+                _, _, default_colors = get_map_data()
+            # number any names that aren't in the default data by their order
+            for i, name in enumerate(map_data):
+                map_colors[name] = default_colors.get(name, i)
+    return map_data, map_colors
+
+
+# %% Functions - _wrap_longitude
+def _wrap_longitude(lon: _N, half_rev: float) -> _N:
+    r"""Shifts any longitudes that are outside of +/- half a revolution, leaving the rest exactly as they are."""
+    return np.where(np.abs(lon) > half_rev, np.mod(lon + half_rev, 2 * half_rev) - half_rev, lon)
+
+
 # %% Functions - get_map_data
 def get_map_data(source: str = "110m") -> tuple[dict[str, _M], dict[str, tuple[float, float]], dict[str, int]]:
     r"""
@@ -115,33 +142,6 @@ def get_map_data(source: str = "110m") -> tuple[dict[str, _M], dict[str, tuple[f
 
     # TODO: add return options?
     return map_data, map_labels, map_colors
-
-
-# %% Functions - _get_land_info
-def _get_land_info(
-    map_data: dict[str, _M] | None, map_colors: dict[str, int | str] | None, *, units: str, land_colors: str
-) -> tuple[dict[str, _M], dict[str, int | str]]:
-    r"""Gets the land borders in the desired units and the colors to use, loading the default ones when not specified."""
-    default_colors: dict[str, int] | None = None
-    if map_data is None:
-        map_data, _, default_colors = get_map_data()
-        if units == "rad":
-            map_data = {name: DEG2RAD * data for name, data in map_data.items()}
-    if map_colors is None:
-        map_colors = {}
-        if land_colors == "multi":
-            if default_colors is None:
-                _, _, default_colors = get_map_data()
-            # number any names that aren't in the default data by their order
-            for i, name in enumerate(map_data):
-                map_colors[name] = default_colors.get(name, i)
-    return map_data, map_colors
-
-
-# %% Functions - _wrap_longitude
-def _wrap_longitude(lon: _N, half_rev: float) -> _N:
-    r"""Shifts any longitudes that are outside of +/- half a revolution, leaving the rest exactly as they are."""
-    return np.where(np.abs(lon) > half_rev, np.mod(lon + half_rev, 2 * half_rev) - half_rev, lon)
 
 
 # %% Functions - plot_map

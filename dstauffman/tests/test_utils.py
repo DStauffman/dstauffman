@@ -10,6 +10,8 @@ Notes
 # %% Imports
 from __future__ import annotations
 
+from array import array
+from collections import deque, UserList
 import copy
 import datetime as dt
 import os
@@ -44,72 +46,107 @@ if TYPE_CHECKING:
     _N = NDArray[np.floating]
 
 
-# %% _nan_equal
-class Test__nan_equal(unittest.TestCase):
+# %% nan_equal
+class Test_nan_equal(unittest.TestCase):
     r"""
-    Tests the _nan_equal function with the following cases:
+    Tests the nan_equal function with the following cases:
         Equal
         Not equal
         non-numpy good cases
         non-numpy bad cases
+        Different NaN objects, with and without numpy
+        Other sequences, with and without numpy
     """
 
     @unittest.skipIf(not dcs.HAVE_NUMPY, "Skipping due to missing numpy dependency.")
     def test_equal(self) -> None:
         a = np.array([1, 2, np.nan])
         b = np.array([1, 2, np.nan])
-        self.assertTrue(dcs.utils._nan_equal(a, b))
+        self.assertTrue(dcs.nan_equal(a, b))
 
     @unittest.skipIf(not dcs.HAVE_NUMPY, "Skipping due to missing numpy dependency.")
     def test_not_equal(self) -> None:
         a = np.array([1, 2, np.nan])
         b = np.array([3, 2, np.nan])
-        self.assertFalse(dcs.utils._nan_equal(a, b))
+        self.assertFalse(dcs.nan_equal(a, b))
 
     def test_goods(self) -> None:
-        self.assertTrue(dcs.utils._nan_equal(1, 1))
-        self.assertTrue(dcs.utils._nan_equal(1, 1.0))
-        self.assertTrue(dcs.utils._nan_equal(1.0, 1.0))
-        self.assertTrue(dcs.utils._nan_equal([1.0, 2, nan], [1, 2, nan]))
-        if dcs.HAVE_NUMPY:
-            self.assertTrue(dcs.utils._nan_equal((1.0, 2, nan), [1, 2, nan]))
-        self.assertTrue(dcs.utils._nan_equal({1.0, 2, nan}, {1, 2, nan}))
-        self.assertTrue(dcs.utils._nan_equal("text", "text"))
-        self.assertTrue(dcs.utils._nan_equal(None, None))
+        self.assertTrue(dcs.nan_equal(1, 1))
+        self.assertTrue(dcs.nan_equal(1, 1.0))
+        self.assertTrue(dcs.nan_equal(1.0, 1.0))
+        self.assertTrue(dcs.nan_equal([1.0, 2, nan], [1, 2, nan]))
+        self.assertTrue(dcs.nan_equal((1.0, 2, nan), [1, 2, nan]))
+        self.assertTrue(dcs.nan_equal({1.0, 2, nan}, {1, 2, nan}))
+        self.assertTrue(dcs.nan_equal("text", "text"))
+        self.assertTrue(dcs.nan_equal(None, None))
 
     @unittest.skipIf(not dcs.HAVE_NUMPY, "Skipping due to missing numpy dependency.")
     def test_goods_tol(self) -> None:
-        self.assertTrue(dcs.utils._nan_equal(1, 1, tolerance=1e-6))
-        self.assertTrue(dcs.utils._nan_equal(1, 1.0, tolerance=1e-6))
-        self.assertTrue(dcs.utils._nan_equal(1.0, 1.0, tolerance=1e-6))
-        self.assertTrue(dcs.utils._nan_equal([1.0, 2, nan], [1, 2, nan], tolerance=1e-6))
+        self.assertTrue(dcs.nan_equal(1, 1, tolerance=1e-6))
+        self.assertTrue(dcs.nan_equal(1, 1.0, tolerance=1e-6))
+        self.assertTrue(dcs.nan_equal(1.0, 1.0, tolerance=1e-6))
+        self.assertTrue(dcs.nan_equal([1.0, 2, nan], [1, 2, nan], tolerance=1e-6))
         if dcs.HAVE_NUMPY:  # pragma: no branch
-            self.assertTrue(dcs.utils._nan_equal((1.0, 2, nan), [1, 2, nan], tolerance=1e-6))
-        self.assertTrue(dcs.utils._nan_equal({1.0, 2, nan}, {1, 2, nan}, tolerance=1e-6))
-        self.assertTrue(dcs.utils._nan_equal("text", "text", tolerance=1e-6))
-        self.assertTrue(dcs.utils._nan_equal(None, None, tolerance=1e-6))
+            self.assertTrue(dcs.nan_equal((1.0, 2, nan), [1, 2, nan], tolerance=1e-6))
+        self.assertTrue(dcs.nan_equal({1.0, 2, nan}, {1, 2, nan}, tolerance=1e-6))
+        self.assertTrue(dcs.nan_equal("text", "text", tolerance=1e-6))
+        self.assertTrue(dcs.nan_equal(None, None, tolerance=1e-6))
 
     def test_bads(self) -> None:
-        self.assertFalse(dcs.utils._nan_equal(1, 1.01))
-        self.assertFalse(dcs.utils._nan_equal(1, 2))
-        self.assertFalse(dcs.utils._nan_equal(1.1, 1.2))
-        self.assertFalse(dcs.utils._nan_equal([1, 2, 3], [3, 2, 1]))
-        self.assertFalse(dcs.utils._nan_equal([1, 2, 3, 4], [1, 2, 3]))
-        self.assertFalse(dcs.utils._nan_equal("text", "good"))
-        self.assertFalse(dcs.utils._nan_equal("text", "longer"))
-        self.assertFalse(dcs.utils._nan_equal(0, None))
+        self.assertFalse(dcs.nan_equal(1, 1.01))
+        self.assertFalse(dcs.nan_equal(1, 2))
+        self.assertFalse(dcs.nan_equal(1.1, 1.2))
+        self.assertFalse(dcs.nan_equal([1, 2, 3], [3, 2, 1]))
+        self.assertFalse(dcs.nan_equal([1, 2, 3, 4], [1, 2, 3]))
+        self.assertFalse(dcs.nan_equal("text", "good"))
+        self.assertFalse(dcs.nan_equal("text", "longer"))
+        self.assertFalse(dcs.nan_equal(0, None))
 
     @unittest.skipIf(not dcs.HAVE_NUMPY, "Skipping due to missing numpy dependency.")
     def test_tolerance(self) -> None:
         a = np.array([1, 2.0000, np.nan])
         b = np.array([1, 2.0001, np.nan])
-        self.assertFalse(dcs.utils._nan_equal(a, b))
-        self.assertTrue(dcs.utils._nan_equal(a, b, tolerance=0.01))
-        self.assertFalse(dcs.utils._nan_equal(a, b, tolerance=1e-12))
+        self.assertFalse(dcs.nan_equal(a, b))
+        self.assertTrue(dcs.nan_equal(a, b, tolerance=0.01))
+        self.assertFalse(dcs.nan_equal(a, b, tolerance=1e-12))
+
+    def test_nans(self) -> None:
+        # Note: python considers the same NaN object within two lists as equal, so make a different one
+        nan2 = float("nan")
+        for have_numpy in {False, dcs.HAVE_NUMPY}:
+            with self.subTest(have_numpy=have_numpy), patch("dstauffman.utils.HAVE_NUMPY", have_numpy):
+                # good cases
+                self.assertTrue(dcs.nan_equal(nan, nan2))
+                self.assertTrue(dcs.nan_equal([1.0, nan], [1.0, nan2]))
+                self.assertTrue(dcs.nan_equal((1.0, nan), [1.0, nan2]))
+                self.assertTrue(dcs.nan_equal([[1.0, nan], [2.0, 3.0]], [[1.0, nan2], [2.0, 3.0]]))
+                self.assertTrue(dcs.nan_equal([1, "a", nan], [1, "a", nan2]))
+                # bad cases
+                self.assertFalse(dcs.nan_equal(nan, 1.0))
+                self.assertFalse(dcs.nan_equal(None, nan))
+                self.assertFalse(dcs.nan_equal([1.0, nan], [1.0, 2.0]))
+                self.assertFalse(dcs.nan_equal([1.0, nan], [2.0, nan2]))
+                self.assertFalse(dcs.nan_equal([1.0, nan], [1.0, nan2, nan2]))
+                self.assertFalse(dcs.nan_equal({"a": 1}, {"a": 2}))
+
+    def test_sequences(self) -> None:
+        nan2 = float("nan")
+        values = [1.0, nan]
+        for have_numpy in {False, dcs.HAVE_NUMPY}:
+            for func in (list, tuple, deque, UserList, lambda x: array("d", x)):
+                with self.subTest(have_numpy=have_numpy, func=func), patch("dstauffman.utils.HAVE_NUMPY", have_numpy):
+                    self.assertTrue(dcs.nan_equal(func(values), func([1.0, nan2])))
+                    self.assertTrue(dcs.nan_equal(func(values), [1.0, nan2]))
+                    self.assertFalse(dcs.nan_equal(func(values), func([2.0, nan2])))
+                    self.assertFalse(dcs.nan_equal(func(values), func([1.0, nan2, nan2])))
+            with self.subTest(have_numpy=have_numpy), patch("dstauffman.utils.HAVE_NUMPY", have_numpy):
+                # text is a single value, and not a sequence of characters
+                self.assertTrue(dcs.nan_equal(["ab", nan], ["ab", nan2]))
+                self.assertFalse(dcs.nan_equal("ab", ["a", "b"]))
 
     def test_bad_tolerance(self) -> None:
         with patch("dstauffman.utils.HAVE_NUMPY", False), self.assertRaises(ValueError):
-            dcs.utils._nan_equal(0.01, 0.01, 1e-6)
+            dcs.nan_equal(0.01, 0.01, 1e-6)
 
 
 # %% find_in_range
@@ -307,6 +344,124 @@ class Test_rms(unittest.TestCase):
         self.assertTrue(np.all(np.isnan(out)))
         self.assertEqual(out.shape, (1, 3))
         out = dcs.rms(x, axis=1, ignore_nans=True, keepdims=True)
+        self.assertTrue(np.all(np.isnan(out)))
+        self.assertEqual(out.shape, (4, 1))
+
+
+# %% sum_squares
+@unittest.skipIf(not dcs.HAVE_NUMPY, "Skipping due to missing numpy dependency.")
+class Test_sum_squares(unittest.TestCase):
+    r"""
+    Tests the sum_squares function with the following cases:
+        sum of squares on just a scalar input
+        normal sum of squares on vector input
+        sum of squares on vector with axis specified
+        sum of squares on vector with bad axis specified
+        sum of squares on matrix without keeping dimensions, no axis
+        sum of squares on matrix without keeping dimensions, axis 0
+        sum of squares on matrix without keeping dimensions, axis 1
+        sum of squares on matrix with keeping dimensions
+        sum of squares on complex numbers
+        sum of squares on complex numbers that would return a real if done incorrectly
+    """
+
+    def setUp(self) -> None:
+        # fmt: off
+        self.inputs1   = np.array([0, 1, 0, -1])
+        self.outputs1  = 2
+        self.inputs2   = [[0, 1, 0, -1], [1, 1, 1, 1]]
+        self.outputs2a = 6
+        self.outputs2b = np.array([1, 2, 1, 2])
+        self.outputs2c = np.array([2, 4])
+        self.outputs2d = np.array([[2], [4]])
+        self.inputs3   = np.hstack((self.inputs1, np.nan))
+        self.inputs4   = [[0, 0, np.nan], [1, np.nan, 1]]
+        self.outputs4a = 2
+        self.outputs4b = np.array([1, 0, 1])
+        self.outputs4c = np.array([0, 2])
+        # fmt: on
+
+    def test_scalar_input(self) -> None:
+        out = dcs.sum_squares(-1.5)
+        self.assertEqual(out, 1.5**2)
+
+    def test_empty(self) -> None:
+        out = dcs.sum_squares([])
+        self.assertTrue(np.isnan(out))
+
+    def test_series(self) -> None:
+        out = dcs.sum_squares(self.inputs1)
+        self.assertAlmostEqual(out, self.outputs1)
+
+    def test_axis_drop1a(self) -> None:
+        out = dcs.sum_squares(self.inputs1, axis=0)
+        assert isinstance(out, np.int_)  # type: ignore[unreachable]
+        self.assertAlmostEqual(out, self.outputs1)  # type: ignore[unreachable]
+
+    def test_axis_drop1b(self) -> None:
+        with self.assertRaises(ValueError):
+            dcs.sum_squares(self.inputs1, axis=1)
+
+    def test_axis_drop2a(self) -> None:
+        out = dcs.sum_squares(self.inputs2)
+        self.assertAlmostEqual(out, self.outputs2a)
+
+    def test_axis_drop2b(self) -> None:
+        out = dcs.sum_squares(self.inputs2, axis=0, keepdims=False)
+        np.testing.assert_array_almost_equal(out, self.outputs2b)
+
+    def test_axis_drop2c(self) -> None:
+        out = dcs.sum_squares(self.inputs2, axis=1, keepdims=False)
+        np.testing.assert_array_almost_equal(out, self.outputs2c)
+
+    def test_axis_keep(self) -> None:
+        out = dcs.sum_squares(self.inputs2, axis=1, keepdims=True)
+        np.testing.assert_array_almost_equal(out, self.outputs2d)
+
+    def test_complex_sum_squares(self) -> None:
+        out = dcs.sum_squares(1.5j)
+        self.assertEqual(out, 1.5**2)
+
+    def test_complex_conj(self) -> None:
+        out = dcs.sum_squares(np.array([1 + 1j, 1 - 1j]))
+        self.assertAlmostEqual(out, 4)
+
+    def test_with_nans(self) -> None:
+        out = dcs.sum_squares(self.inputs3, ignore_nans=False)
+        self.assertTrue(np.isnan(out))
+
+    def test_ignore_nans1(self) -> None:
+        out = dcs.sum_squares(self.inputs3, ignore_nans=True)
+        self.assertAlmostEqual(out, self.outputs1)
+
+    def test_ignore_nans2(self) -> None:
+        out = dcs.sum_squares(self.inputs4, ignore_nans=True)
+        self.assertAlmostEqual(out, self.outputs4a)
+
+    def test_ignore_nans3(self) -> None:
+        out = dcs.sum_squares(self.inputs4, ignore_nans=True, axis=0)
+        np.testing.assert_array_almost_equal(out, self.outputs4b)
+
+    def test_ignore_nans4(self) -> None:
+        out = dcs.sum_squares(self.inputs4, ignore_nans=True, axis=1)
+        np.testing.assert_array_almost_equal(out, self.outputs4c)
+
+    def test_all_nans(self) -> None:
+        x = np.full((4, 3), np.nan)
+        out: int | float | _I | _N = dcs.sum_squares(x, ignore_nans=True)
+        self.assertTrue(np.isnan(out))
+        out = dcs.sum_squares(x, axis=0, ignore_nans=True)
+        assert isinstance(out, np.ndarray)
+        self.assertTrue(np.all(np.isnan(out)))
+        self.assertEqual(out.shape, (3,))
+        out = dcs.sum_squares(x, axis=1, ignore_nans=True)
+        assert isinstance(out, np.ndarray)
+        self.assertTrue(np.all(np.isnan(out)))
+        self.assertEqual(out.shape, (4,))
+        out = dcs.sum_squares(x, axis=0, ignore_nans=True, keepdims=True)
+        self.assertTrue(np.all(np.isnan(out)))
+        self.assertEqual(out.shape, (1, 3))
+        out = dcs.sum_squares(x, axis=1, ignore_nans=True, keepdims=True)
         self.assertTrue(np.all(np.isnan(out)))
         self.assertEqual(out.shape, (4, 1))
 
@@ -1308,10 +1463,10 @@ class Test_get_username(unittest.TestCase):
         self.assertEqual(username, "name")
 
 
-# %% _have_display
-class Test__have_display(unittest.TestCase):
+# %% have_display
+class Test_have_display(unittest.TestCase):
     r"""
-    Tests the _have_display function with the following cases:
+    Tests the have_display function with the following cases:
         Windows
         macOS
         Nothing specified
@@ -1331,7 +1486,7 @@ class Test__have_display(unittest.TestCase):
         ):
             for key in {"DISPLAY", "WAYLAND_DISPLAY"} - env.keys():
                 os.environ.pop(key, None)
-            return dcs.utils._have_display()
+            return dcs.have_display()
 
     def test_windows(self) -> None:
         self.assertTrue(self._run({}, windows=True, system="win32"))

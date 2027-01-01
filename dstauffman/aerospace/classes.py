@@ -41,131 +41,6 @@ if TYPE_CHECKING:
         num_axes: NotRequired[int]
 
 
-# %% Support Functions
-def _set_loaded_fields(out: Any, fields: dict[str, Any]) -> None:
-    r"""Sets the fields that were loaded from a file, where the channels are converted from an array to a list."""
-    for key, value in fields.items():
-        if is_dunder(key):
-            continue
-        if key == "chan":
-            # files converted from the older format still have the channels as bytes
-            value = [x.decode("utf-8") if isinstance(x, bytes) else x for x in value]  # noqa: PLW2901
-        setattr(out, key, value)
-
-
-@overload
-def _chop_wrapper[T](
-    orig: T,
-    exclude: _Sets,
-    ti: _Time = ...,
-    tf: _Time = ...,
-    *,
-    include_last: bool = ...,
-    inplace: bool = ...,
-    return_ends: Literal[True],
-    subclasses: _Sets = ...,
-) -> tuple[T, T, T]: ...
-@overload
-def _chop_wrapper[T](
-    orig: T,
-    exclude: _Sets,
-    ti: _Time = ...,
-    tf: _Time = ...,
-    *,
-    include_last: bool = ...,
-    inplace: bool = ...,
-    return_ends: Literal[False] = ...,
-    subclasses: _Sets = ...,
-) -> T: ...
-def _chop_wrapper[T](
-    orig: T,
-    exclude: _Sets,
-    ti: _Time | None = None,
-    tf: _Time | None = None,
-    *,
-    include_last: bool = True,
-    inplace: bool = False,
-    return_ends: bool = False,
-    subclasses: _Sets | None = None,
-) -> T | tuple[T, T, T]:
-    r"""
-    Chops the given data structure to the given time bounds.
-
-    Parameters
-    ----------
-    orig : class
-        Data structure to chop, which must have a `time` field
-    exclude : set of str
-        Names of the fields that are not a function of time, and thus should not be chopped
-    ti : float or numpy.datetime64, optional
-        Initial time to keep, inclusive, default is to start from the beginning
-    tf : float or numpy.datetime64, optional
-        Final time to keep, default is to go to the end
-    include_last : bool, optional, default is True
-        Whether to include the point at the final time, otherwise it is part of the data after the final time
-    inplace : bool, optional, default is False
-        Whether to modify the original instance instead of a copy
-    return_ends : bool, optional, default is False
-        Whether to also return the data from before and after the given time bounds
-    subclasses : set of str, optional
-        Names of any fields that are data structures with their own `chop` method. These should also be in `exclude`
-
-    Returns
-    -------
-    left : class
-        Data from before the initial time, only returned if return_ends is True
-    out : class
-        Data within the time bounds
-    right : class
-        Data from after the final time, only returned if return_ends is True
-
-    Examples
-    --------
-    >>> from dstauffman.aerospace import KfInnov
-    >>> from dstauffman.aerospace.classes import _chop_wrapper
-    >>> import numpy as np
-    >>> innov = KfInnov()
-    >>> innov.time = np.arange(6)
-    >>> exclude = {"name", "chan", "units"}
-    >>> (left, out, right) = _chop_wrapper(innov, exclude, ti=2, tf=4, return_ends=True)
-    >>> print(left.time, out.time, right.time)
-    [0 1] [2 3 4] [5]
-
-    """
-    assert orig.time is not None, "You can't chop an uninitialized time field."  # type: ignore[attr-defined]
-    # Note: infinity also works as an open bound for dates, while NaT does not
-    if ti is None:
-        ti = -np.inf
-    if tf is None:
-        tf = np.inf
-    if return_ends:
-        left = copy.deepcopy(orig)
-        right = copy.deepcopy(orig)
-        # Note: when there isn't a bound, then there isn't any data past it, so mask everything out
-        if np.isfinite(ti):
-            chop_time(left, time_field="time", exclude=exclude, ti=-np.inf, tf=ti, right=False)
-        else:
-            chop_time(left, time_field="time", exclude=exclude, mask=False)
-        if np.isfinite(tf):
-            chop_time(right, time_field="time", exclude=exclude, ti=tf, tf=np.inf, left=not include_last)
-        else:
-            chop_time(right, time_field="time", exclude=exclude, mask=False)
-    out = orig if inplace else copy.deepcopy(orig)
-    chop_time(out, time_field="time", exclude=exclude, ti=ti, tf=tf, right=include_last)
-    if subclasses is not None:
-        for sub in subclasses:
-            temp = getattr(out, sub).chop(ti=ti, tf=tf, include_last=include_last, inplace=inplace, return_ends=return_ends)
-            if return_ends:
-                setattr(left, sub, temp[0])
-                setattr(out, sub, temp[1])
-                setattr(right, sub, temp[2])
-            else:
-                setattr(out, sub, temp)
-    if return_ends:
-        return (left, out, right)
-    return out
-
-
 # %% KfInnov
 class KfInnov(Frozen):
     r"""
@@ -960,6 +835,131 @@ class KfRecord(Frozen):
             self, exclude=exclude, ti=ti, tf=tf, include_last=include_last, inplace=inplace, return_ends=return_ends
         )  # type: ignore[call-overload]
         return out  # type: ignore[no-any-return]
+
+
+# %% Support Functions
+def _set_loaded_fields(out: Any, fields: dict[str, Any]) -> None:
+    r"""Sets the fields that were loaded from a file, where the channels are converted from an array to a list."""
+    for key, value in fields.items():
+        if is_dunder(key):
+            continue
+        if key == "chan":
+            # files converted from the older format still have the channels as bytes
+            value = [x.decode("utf-8") if isinstance(x, bytes) else x for x in value]  # noqa: PLW2901
+        setattr(out, key, value)
+
+
+@overload
+def _chop_wrapper[T](
+    orig: T,
+    exclude: _Sets,
+    ti: _Time = ...,
+    tf: _Time = ...,
+    *,
+    include_last: bool = ...,
+    inplace: bool = ...,
+    return_ends: Literal[True],
+    subclasses: _Sets = ...,
+) -> tuple[T, T, T]: ...
+@overload
+def _chop_wrapper[T](
+    orig: T,
+    exclude: _Sets,
+    ti: _Time = ...,
+    tf: _Time = ...,
+    *,
+    include_last: bool = ...,
+    inplace: bool = ...,
+    return_ends: Literal[False] = ...,
+    subclasses: _Sets = ...,
+) -> T: ...
+def _chop_wrapper[T](
+    orig: T,
+    exclude: _Sets,
+    ti: _Time | None = None,
+    tf: _Time | None = None,
+    *,
+    include_last: bool = True,
+    inplace: bool = False,
+    return_ends: bool = False,
+    subclasses: _Sets | None = None,
+) -> T | tuple[T, T, T]:
+    r"""
+    Chops the given data structure to the given time bounds.
+
+    Parameters
+    ----------
+    orig : class
+        Data structure to chop, which must have a `time` field
+    exclude : set of str
+        Names of the fields that are not a function of time, and thus should not be chopped
+    ti : float or numpy.datetime64, optional
+        Initial time to keep, inclusive, default is to start from the beginning
+    tf : float or numpy.datetime64, optional
+        Final time to keep, default is to go to the end
+    include_last : bool, optional, default is True
+        Whether to include the point at the final time, otherwise it is part of the data after the final time
+    inplace : bool, optional, default is False
+        Whether to modify the original instance instead of a copy
+    return_ends : bool, optional, default is False
+        Whether to also return the data from before and after the given time bounds
+    subclasses : set of str, optional
+        Names of any fields that are data structures with their own `chop` method. These should also be in `exclude`
+
+    Returns
+    -------
+    left : class
+        Data from before the initial time, only returned if return_ends is True
+    out : class
+        Data within the time bounds
+    right : class
+        Data from after the final time, only returned if return_ends is True
+
+    Examples
+    --------
+    >>> from dstauffman.aerospace import KfInnov
+    >>> from dstauffman.aerospace.classes import _chop_wrapper
+    >>> import numpy as np
+    >>> innov = KfInnov()
+    >>> innov.time = np.arange(6)
+    >>> exclude = {"name", "chan", "units"}
+    >>> (left, out, right) = _chop_wrapper(innov, exclude, ti=2, tf=4, return_ends=True)
+    >>> print(left.time, out.time, right.time)
+    [0 1] [2 3 4] [5]
+
+    """
+    assert orig.time is not None, "You can't chop an uninitialized time field."  # type: ignore[attr-defined]
+    # Note: infinity also works as an open bound for dates, while NaT does not
+    if ti is None:
+        ti = -np.inf
+    if tf is None:
+        tf = np.inf
+    if return_ends:
+        left = copy.deepcopy(orig)
+        right = copy.deepcopy(orig)
+        # Note: when there isn't a bound, then there isn't any data past it, so mask everything out
+        if np.isfinite(ti):
+            chop_time(left, time_field="time", exclude=exclude, ti=-np.inf, tf=ti, right=False)
+        else:
+            chop_time(left, time_field="time", exclude=exclude, mask=False)
+        if np.isfinite(tf):
+            chop_time(right, time_field="time", exclude=exclude, ti=tf, tf=np.inf, left=not include_last)
+        else:
+            chop_time(right, time_field="time", exclude=exclude, mask=False)
+    out = orig if inplace else copy.deepcopy(orig)
+    chop_time(out, time_field="time", exclude=exclude, ti=ti, tf=tf, right=include_last)
+    if subclasses is not None:
+        for sub in subclasses:
+            temp = getattr(out, sub).chop(ti=ti, tf=tf, include_last=include_last, inplace=inplace, return_ends=return_ends)
+            if return_ends:
+                setattr(left, sub, temp[0])
+                setattr(out, sub, temp[1])
+                setattr(right, sub, temp[2])
+            else:
+                setattr(out, sub, temp)
+    if return_ends:
+        return (left, out, right)
+    return out
 
 
 # %% Unit Test

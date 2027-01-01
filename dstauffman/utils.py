@@ -14,7 +14,7 @@ Notes
 # %% Imports
 from __future__ import annotations
 
-from collections.abc import Callable, Generator, Iterable, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 import datetime as dt
 import doctest
@@ -57,6 +57,7 @@ if TYPE_CHECKING:
     _N = NDArray[np.floating]
     _Lists = _N | list[_N] | tuple[_N, ...]
     _FN = float | np.floating | _N
+    _Number = int | float | _I | _N
     _Array = _B | _D | _I | _N
 
     class _PrintOptsKwArgs(TypedDict):
@@ -80,19 +81,17 @@ if TYPE_CHECKING:
 _ALLOWED_ENVS: dict[str, str] | None = None  # allows any environment variables to be invoked
 
 
-# %% Functions - _nan_equal
-def _nan_equal(  # pylint: disable=too-many-return-statements  # noqa: PLR0911
-    a: Any, b: Any, /, tolerance: float | None = None
-) -> bool:
+# %% Functions - nan_equal
+def nan_equal(a: Any, b: Any, /, tolerance: float | None = None) -> bool:
     r"""
-    Test ndarrays for equality, but ignore NaNs.
+    Test two values or arrays for equality, where NaNs are considered equal to each other.
 
     Parameters
     ----------
-    a : ndarray
-        Array one
-    b : ndarray
-        Array two
+    a : Any
+        First value or array
+    b : Any
+        Second value or array
     tolerance : float, optional
         Numerical tolerance used to compare two numbers that are close together to consider them equal
 
@@ -101,18 +100,23 @@ def _nan_equal(  # pylint: disable=too-many-return-statements  # noqa: PLR0911
     bool
         Flag for whether the inputs are the same or not
 
+    Notes
+    -----
+    #.  When numpy is installed, a single value is equal to an array if it matches every element of it.
+    #.  Without numpy, this works for single values and sequences, such as lists and tuples, but doesn't support a tolerance.
+
     Examples
     --------
-    >>> from dstauffman.utils import _nan_equal
+    >>> from dstauffman import nan_equal
     >>> import numpy as np
     >>> a = np.array([1, 2, np.nan])
     >>> b = np.array([1, 2, np.nan])
-    >>> print(_nan_equal(a, b))
+    >>> print(nan_equal(a, b))
     True
 
     >>> a = np.array([1, 2, np.nan])
     >>> b = np.array([3, 2, np.nan])
-    >>> print(_nan_equal(a, b))
+    >>> print(nan_equal(a, b))
     False
 
     """
@@ -123,6 +127,9 @@ def _nan_equal(  # pylint: disable=too-many-return-statements  # noqa: PLR0911
         except Exception:  # pylint: disable=broad-exception-caught  # noqa: BLE001
             return False
         return out  # type: ignore[no-any-return]
+
+    def _is_sequence(x: Any) -> bool:
+        return isinstance(x, Sequence) and not isinstance(x, (str, bytes, bytearray))
 
     try:
         if HAVE_NUMPY:
@@ -144,17 +151,9 @@ def _nan_equal(  # pylint: disable=too-many-return-statements  # noqa: PLR0911
         else:
             if tolerance is not None and tolerance != 0:
                 raise ValueError("You must have numpy installed to use a non-zero tolerance.")
-            if a != b:
-                return False
-            if hasattr(a, "__len__"):
-                if hasattr(b, "__len__"):
-                    if len(a) != len(b):
-                        return False
-                    return all(x == y or _is_nan(x) or _is_nan(y) for (x, y) in zip(a, b))
-                return False
-            if hasattr(b, "__len__"):
-                return False
-            return a == b or _is_nan(a) or _is_nan(b)
+            if _is_sequence(a) and _is_sequence(b):
+                return len(a) == len(b) and all(nan_equal(x, y) for (x, y) in zip(a, b))
+            return bool(a == b or (_is_nan(a) and _is_nan(b)))
     except AssertionError:
         # if assertion fails, then they are not equal
         return False
@@ -308,6 +307,73 @@ def rms(data: ArrayLike, axis: int | None = None, keepdims: bool = False, ignore
     return out  # type: ignore[no-any-return]
 
 
+# %% Functions - sum_squares
+@overload
+def sum_squares(data: ArrayLike, axis: None = ..., keepdims: bool = ..., ignore_nans: bool = ...) -> float | int: ...
+@overload
+def sum_squares(data: ArrayLike, axis: int, keepdims: Literal[False] = ..., ignore_nans: bool = ...) -> _Number: ...
+@overload
+def sum_squares(data: ArrayLike, axis: int, keepdims: Literal[True], ignore_nans: bool = ...) -> NDArray: ...
+def sum_squares(data: ArrayLike, axis: int | None = None, keepdims: bool = False, ignore_nans: bool = False) -> _Number:
+    r"""
+    Calculate the sum of squares of a number series.
+
+    Parameters
+    ----------
+    data : array_like
+        input data
+    axis : int, optional
+        Axis along which the sum is computed. The default is to compute the sum of the flattened array
+    keepdims : bool, optional
+        If true, the axes which are reduced are left in the result as dimensions with size one
+        With this option, the result will broadcast correctly against the original `data`
+    ignore_nans : bool, optional, default is False
+        Whether to ignore NaNs when doing the sum
+
+    Returns
+    -------
+    out : ndarray
+        Sum of squares results
+
+    See Also
+    --------
+    rss, numpy.sum, numpy.nansum, numpy.conj
+
+    Notes
+    -----
+    #.  Written by David C. Stauffer in April 2016.
+
+    Examples
+    --------
+    >>> from dstauffman import sum_squares
+    >>> out = sum_squares([0, 1, 0, -1])
+    >>> print(out)
+    2
+
+    """
+    # check for empty data
+    if not np.isscalar(data) and len(data) == 0:  # type: ignore[arg-type]
+        return np.nan
+    # do the sum of squares, but use x * conj(x) instead of square(x) to handle complex numbers correctly
+    if not ignore_nans:
+        out = np.sum(data * np.conj(data), axis=axis, keepdims=keepdims)  # type: ignore[call-overload]
+    # check for all NaNs case
+    elif np.all(np.isnan(data)):
+        if axis is None:
+            out = np.nan
+        else:
+            assert isinstance(data, np.ndarray)
+            if keepdims:
+                shape = (*data.shape[:axis], 1, *data.shape[axis + 1 :])
+            else:
+                shape = (*data.shape[:axis], *data.shape[axis + 1 :])
+            out = np.full(shape, np.nan)
+    else:
+        out = np.nansum(data * np.conj(data), axis=axis, keepdims=keepdims)  # type: ignore[call-overload]
+    # return the result
+    return out  # type: ignore[no-any-return]
+
+
 # %% Functions - rss
 @overload
 def rss(data: ArrayLike, axis: None = ..., keepdims: bool = ..., ignore_nans: bool = ...) -> np.floating: ...
@@ -324,7 +390,7 @@ def rss(data: ArrayLike, axis: int | None = None, keepdims: bool = False, ignore
     data : array_like
         input data
     axis : int, optional
-        Axis along which RMS is computed. The default is to compute the RMS of the flattened array
+        Axis along which RSS is computed. The default is to compute the RSS of the flattened array
     keepdims : bool, optional
         If true, the axes which are reduced are left in the result as dimensions with size one
         With this option, the result will broadcast correctly against the original `data`
@@ -338,7 +404,7 @@ def rss(data: ArrayLike, axis: int | None = None, keepdims: bool = False, ignore
 
     See Also
     --------
-    numpy.sum, numpy.nansum, numpy.conj
+    sum_squares, numpy.sum, numpy.nansum, numpy.conj
 
     Notes
     -----
@@ -353,27 +419,7 @@ def rss(data: ArrayLike, axis: int | None = None, keepdims: bool = False, ignore
     1.41421356
 
     """
-    # check for empty data
-    if not np.isscalar(data) and len(data) == 0:  # type: ignore[arg-type]
-        return np.array(np.nan)
-    # do the root-mean-square, but use x * conj(x) instead of square(x) to handle complex numbers correctly
-    if not ignore_nans:
-        out = np.sqrt(np.sum(data * np.conj(data), axis=axis, keepdims=keepdims))  # type: ignore[call-overload]
-    # check for all NaNs case
-    elif np.all(np.isnan(data)):
-        if axis is None:
-            out = np.array(np.nan)
-        else:
-            assert isinstance(data, np.ndarray)
-            if keepdims:
-                shape = (*data.shape[:axis], 1, *data.shape[axis + 1 :])
-            else:
-                shape = (*data.shape[:axis], *data.shape[axis + 1 :])
-            out = np.full(shape, np.nan)
-    else:
-        out = np.sqrt(np.nansum(data * np.conj(data), axis=axis, keepdims=keepdims))  # type: ignore[call-overload]
-    # return the result
-    return out  # type: ignore[no-any-return]
+    return np.sqrt(sum_squares(data, axis=axis, keepdims=keepdims, ignore_nans=ignore_nans))  # type: ignore[arg-type, no-any-return]
 
 
 # %% Functions - compare_two_classes
@@ -522,7 +568,7 @@ def compare_two_classes(
                 is_same = (
                     compare_two_dicts(attr1, attr2, suppress_output=True, is_subset=is_subset, tolerance=tolerance) and is_same
                 )
-            elif logical_not(_nan_equal(attr1, attr2, tolerance=tolerance)):
+            elif logical_not(nan_equal(attr1, attr2, tolerance=tolerance)):
                 is_same = _not_true_print()
         # find the attributes in one but not the other, if any, then this test fails
         diff = attrs1 ^ attrs2
@@ -626,7 +672,7 @@ def compare_two_dicts(
                     tolerance=tolerance,
                 )
             # if any differences, then this test fails
-            elif logical_not(_nan_equal(s1, s2, tolerance=tolerance)):
+            elif logical_not(nan_equal(s1, s2, tolerance=tolerance)):
                 is_same = False
                 if not suppress_output:
                     print(f"{key} is different.")
@@ -1388,8 +1434,8 @@ def get_username() -> str:
         return os.environ["GITLAB_USER_LOGIN"]
 
 
-# %% Functions - _have_display
-def _have_display() -> bool:
+# %% Functions - have_display
+def have_display() -> bool:
     r"""
     Determines if there is a display that windows can be shown on.
 
@@ -1406,8 +1452,9 @@ def _have_display() -> bool:
 
     Examples
     --------
-    >>> from dstauffman.utils import _have_display
-    >>> have_display = _have_display()
+    >>> from dstauffman import have_display
+    >>> print(have_display())  # doctest: +SKIP
+    True
 
     """
     if IS_WINDOWS or sys.platform == "darwin":

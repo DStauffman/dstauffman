@@ -50,6 +50,47 @@ def _sind(deg: _FN) -> _FN:
     return np.sin(DEG2RAD * deg)
 
 
+# %% Functions - _check_sizes
+def _check_sizes(vec: _N, geo_loc: _N, *, func: str, name: str) -> None:
+    r"""Checks that the vectors and geographic locations are 3xN arrays with compatible lengths."""
+    m, n = vec.shape
+    if m != 3:
+        raise ValueError(f"{func} expects an array of 3 dimensional vectors for {name}")
+    m, length = geo_loc.shape
+    if m != 3:
+        raise ValueError(f"{func} expects an array of 3 dimensional vectors for geo_loc")
+    if n not in (1, length) and length != 1:
+        raise ValueError(f"{name} and geo_loc must be arrays of the same length")
+
+
+# %% Functions - _rotate_ijk_2_sez
+def _rotate_ijk_2_sez(vec: _N, geo_loc: _N, time_jd: _N) -> _N:
+    r"""Rotates a vector from the IJK to the SEZ frame, without translating to the observer's position."""
+    i, j, k = vec
+    L = geo_loc[0, ...]
+    theta = long_2_sidereal(geo_loc[1, ...], time_jd)
+    # fmt: off
+    s =  np.sin(L) * np.cos(theta) * i + np.sin(L) * np.sin(theta) * j - np.cos(L) * k
+    e = -np.sin(theta)             * i + np.cos(theta)             * j
+    z =  np.cos(L) * np.cos(theta) * i + np.cos(L) * np.sin(theta) * j + np.sin(L) * k
+    # fmt: on
+    return np.vstack((s, e, z))
+
+
+# %% Functions - _rotate_sez_2_ijk
+def _rotate_sez_2_ijk(vec: _N, geo_loc: _N, time_jd: _N) -> _N:
+    r"""Rotates a vector from the SEZ to the IJK frame, without translating to the center of the Earth."""
+    s, e, z = vec
+    L = geo_loc[0, ...]
+    theta = long_2_sidereal(geo_loc[1, ...], time_jd)
+    # fmt: off
+    i =  np.sin(L) * np.cos(theta) * s - np.sin(theta) * e + np.cos(L) * np.cos(theta) * z
+    j =  np.sin(L) * np.sin(theta) * s + np.cos(theta) * e + np.cos(L) * np.sin(theta) * z
+    k = -np.cos(L)                 * s                     + np.sin(L)                 * z
+    # fmt: on
+    return np.vstack((i, j, k))
+
+
 # %% Functions - d_2_r
 @overload
 def d_2_r(deg: float) -> float: ...
@@ -197,47 +238,6 @@ def cross(x: _N, y: _N) -> _N:
 
     """
     return np.cross(x.T, y.T).T
-
-
-# %% Functions - _check_sizes
-def _check_sizes(vec: _N, geo_loc: _N, *, func: str, name: str) -> None:
-    r"""Checks that the vectors and geographic locations are 3xN arrays with compatible lengths."""
-    m, n = vec.shape
-    if m != 3:
-        raise ValueError(f"{func} expects an array of 3 dimensional vectors for {name}")
-    m, length = geo_loc.shape
-    if m != 3:
-        raise ValueError(f"{func} expects an array of 3 dimensional vectors for geo_loc")
-    if n not in (1, length) and length != 1:
-        raise ValueError(f"{name} and geo_loc must be arrays of the same length")
-
-
-# %% Functions - _rotate_ijk_2_sez
-def _rotate_ijk_2_sez(vec: _N, geo_loc: _N, time_jd: _N) -> _N:
-    r"""Rotates a vector from the IJK to the SEZ frame, without translating to the observer's position."""
-    i, j, k = vec
-    L = geo_loc[0, ...]
-    theta = long_2_sidereal(geo_loc[1, ...], time_jd)
-    # fmt: off
-    s =  np.sin(L) * np.cos(theta) * i + np.sin(L) * np.sin(theta) * j - np.cos(L) * k
-    e = -np.sin(theta)             * i + np.cos(theta)             * j
-    z =  np.cos(L) * np.cos(theta) * i + np.cos(L) * np.sin(theta) * j + np.sin(L) * k
-    # fmt: on
-    return np.vstack((s, e, z))
-
-
-# %% Functions - _rotate_sez_2_ijk
-def _rotate_sez_2_ijk(vec: _N, geo_loc: _N, time_jd: _N) -> _N:
-    r"""Rotates a vector from the SEZ to the IJK frame, without translating to the center of the Earth."""
-    s, e, z = vec
-    L = geo_loc[0, ...]
-    theta = long_2_sidereal(geo_loc[1, ...], time_jd)
-    # fmt: off
-    i =  np.sin(L) * np.cos(theta) * s - np.sin(theta) * e + np.cos(L) * np.cos(theta) * z
-    j =  np.sin(L) * np.sin(theta) * s + np.cos(theta) * e + np.cos(L) * np.sin(theta) * z
-    k = -np.cos(L)                 * s                     + np.sin(L)                 * z
-    # fmt: on
-    return np.vstack((i, j, k))
 
 
 # %% Functions - jd_to_numpy
