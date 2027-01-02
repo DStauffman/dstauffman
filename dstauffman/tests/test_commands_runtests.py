@@ -88,7 +88,7 @@ class Test_commands_parse_tests(unittest.TestCase):
 
     def test_num_workers(self) -> None:
         for option in ("-n", "--num_workers"):
-            for num_workers in (4, -1):
+            for num_workers in (4, 1, -1):
                 with self.subTest(option=option, num_workers=num_workers):
                     self.expected.num_workers = num_workers
                     args = commands.parse_tests([option, str(num_workers)])
@@ -128,7 +128,7 @@ class Test_commands_execute_tests(unittest.TestCase):
         Coverage (with and without a specified file)
         Unittest (with verbose, and with a library)
         Unittest with coverage
-        Number of workers (x3 - nominal, bad options, missing library)
+        Number of workers (x4 - nominal, only one, bad options, missing library)
         Return codes
     """
 
@@ -264,6 +264,18 @@ class Test_commands_execute_tests(unittest.TestCase):
         self.assertEqual(return_code, mock_pytests.return_value)
         mock_find.assert_called_once_with("xdist")
         mock_pytests.assert_called_once_with(self.folder, num_workers=4)
+
+    @patch("dstauffman.commands.runtests.find_spec", return_value=None)
+    @patch("dstauffman.commands.runtests.run_docstrings")
+    @patch("dstauffman.commands.runtests.run_pytests")
+    def test_one_worker(self, mock_pytests: Mock, mock_docstrings: Mock, mock_find: Mock) -> None:
+        # not in parallel, so doesn't need the library and works with the other options
+        self.args.num_workers = 1
+        self.assertEqual(commands.execute_tests(self.args), mock_pytests.return_value)
+        mock_pytests.assert_called_once_with(self.folder, num_workers=1)
+        self.args.docstrings = True
+        self.assertEqual(commands.execute_tests(self.args), mock_docstrings.return_value)
+        mock_find.assert_not_called()
 
     @patch("dstauffman.commands.runtests.run_unittests")
     @patch("dstauffman.commands.runtests.run_docstrings")

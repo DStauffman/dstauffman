@@ -138,7 +138,7 @@ def run_pytests(folder: Path, *args: str, num_workers: int | None = None, **kwar
         Additional command line options to pass to pytest
     num_workers : int, optional
         Number of processes to run the tests in parallel, or -1 to use all of the available cores, which needs the
-        pytest-xdist library, default is to not run in parallel
+        pytest-xdist library, default is to not run in parallel, which is the same as using 1
     **kwargs : dict
         Additional keyword arguments to pass to pytest.main
 
@@ -155,7 +155,7 @@ def run_pytests(folder: Path, *args: str, num_workers: int | None = None, **kwar
 
     """
     options = [str(folder), "-rfEsP", *args]
-    if num_workers is not None:
+    if num_workers is not None and num_workers != 1:
         # keep each file in a single process, as the tests within a file can save to the same location
         options += ["-n", "auto" if num_workers == -1 else str(num_workers), "--dist", "loadfile"]
         # the plots are only suppressed in this process, so have the other ones draw to memory instead

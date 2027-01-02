@@ -85,7 +85,10 @@ def parse_tests(input_args: list[str]) -> argparse.Namespace:
     parser.add_argument("--cov_file", type=str, nargs="?", help="File to output the coverage results to.")
 
     parser.add_argument(
-        "-n", "--num_workers", type=int, help="Number of processes to run in parallel, or -1 for all cores, needs pytest-xdist."
+        "-n",
+        "--num_workers",
+        type=int,
+        help="Number of processes to run in parallel, or -1 for all cores, needs pytest-xdist unless it is 1, the default.",
     )
 
     args = parser.parse_args(input_args)
@@ -141,7 +144,7 @@ def execute_tests(args: _ArgsRunTests) -> int:
     # fmt: on
 
     # check that the tests can be run in parallel
-    if num_workers is not None:
+    if num_workers is not None and num_workers != 1:
         if docstrings or coverage or not use_pytest:
             print("Running in parallel only works with pytest, and not with the coverage, docstrings or unittest options.")
             return ReturnCodes.bad_command

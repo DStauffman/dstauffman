@@ -203,6 +203,14 @@ class Test_run_pytests(unittest.TestCase):
                 # the other processes get this from the environment
                 self.assertEqual(os.environ["QT_QPA_PLATFORM"], platform or "offscreen")
 
+    @patch("dstauffman.repos.pytest.main", return_value=0)
+    def test_one_worker(self, mock_main: MagicMock) -> None:
+        # the same as not specifying the number of workers
+        with patch.object(os.environ, "setdefault") as mock_environ:
+            self.assertEqual(dcs.run_pytests(self.folder, "-x", num_workers=1), ReturnCodes.clean)
+        mock_main.assert_called_once_with([str(self.folder), "-rfEsP", "-x"])
+        self.assertNotIn(call("QT_QPA_PLATFORM", "offscreen"), mock_environ.mock_calls)
+
     @patch.dict(os.environ)
     @patch("dstauffman.repos.pytest.main", return_value=0)
     def test_all_cores(self, mock_main: MagicMock) -> None:
