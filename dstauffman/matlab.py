@@ -393,7 +393,7 @@ def ecdf(y: float | list[float] | _N, /) -> tuple[_N, _N]:
     --------
     >>> from dstauffman import ecdf
     >>> import numpy as np
-    >>> y = np.random.default_rng().random(1000)
+    >>> y = np.random.default_rng(seed=1).random(1000)
     >>> (x, f) = ecdf(y)
     >>> exp = np.arange(0.001, 1.001, 0.001)
     >>> print(np.max(np.abs(f - exp)) < 0.05)
