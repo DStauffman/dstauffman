@@ -204,7 +204,8 @@ class Test_plotting_plot_quaternion(unittest.TestCase):
         self.assertFalse(self.opts.save_plot)
 
     def tearDown(self) -> None:
-        plot.close_all(self.figs)
+        for fig in self.figs:
+            plt.close(fig)
 
 
 # %% plotting.plot_attitude
@@ -280,7 +281,8 @@ class Test_plotting_plot_attitude(unittest.TestCase):
             plot.plot_attitude(self.kf1, truth=self.kf2, opts=self.opts)  # type: ignore[call-overload]
 
     def tearDown(self) -> None:
-        plot.close_all(self.figs)
+        for fig in self.figs:
+            plt.close(fig)
 
 
 # %% plotting.plot_los
@@ -334,7 +336,8 @@ class Test_plotting_plot_los(unittest.TestCase):
         self.assertEqual(str(context.exception), 'Neither input has a "los" field.')
 
     def tearDown(self) -> None:
-        plot.close_all(self.figs)
+        for fig in self.figs:
+            plt.close(fig)
 
 
 # %% plotting.plot_position
@@ -399,7 +402,8 @@ class Test_plotting_plot_position(unittest.TestCase):
             plot.plot_position(self.kf1, truth=self.kf2, opts=self.opts)  # type: ignore[call-overload]
 
     def tearDown(self) -> None:
-        plot.close_all(self.figs)
+        for fig in self.figs:
+            plt.close(fig)
 
 
 # %% plotting.plot_velocity
@@ -436,7 +440,8 @@ class Test_plotting_plot_velocity(unittest.TestCase):
             plot.plot_velocity(self.kf1, truth=self.kf2, opts=self.opts)  # type: ignore[call-overload]
 
     def tearDown(self) -> None:
-        plot.close_all(self.figs)
+        for fig in self.figs:
+            plt.close(fig)
 
 
 # %% plotting.plot_innovations
@@ -451,6 +456,7 @@ class Test_plotting_plot_innovations(unittest.TestCase):
         Subset of points
         By status
         By number
+        Channel names
         No data
     """
 
@@ -512,18 +518,19 @@ class Test_plotting_plot_innovations(unittest.TestCase):
 
     def test_by_number(self) -> None:
         kf = self._KfQuad(name="GPS", units="m", num_innovs=20, num_axes=2)
-        kf.time, kf.innov, kf.norm = self.kf1.time, self.kf1.innov, self.kf1.norm
+        kf.time, kf.innov = self.kf1.time, self.kf1.innov
+        fields = {"innov": "Innovations"}
         for name in ("kf1", "kf2"):
             with self.subTest(name=name):
                 # nothing extra without the numbers
                 kf.quad = None
-                figs = plot.plot_innovations(**{name: kf}, opts=self.opts, plot_by_number=True)  # type: ignore[call-overload]
+                figs = plot.plot_innovations(**{name: kf}, opts=self.opts, fields=fields, plot_by_number=True)  # type: ignore[call-overload]
                 self.figs += figs
-                self.assertEqual(len(figs), 2)
+                self.assertEqual(len(figs), 1)
                 kf.quad = np.arange(20) % 4
-                figs = plot.plot_innovations(**{name: kf}, opts=self.opts, plot_by_number=True)  # type: ignore[call-overload]
+                figs = plot.plot_innovations(**{name: kf}, opts=self.opts, fields=fields, plot_by_number=True)  # type: ignore[call-overload]
                 self.figs += figs
-                self.assertEqual(sum("by Quad" in plot.get_figure_title(fig) for fig in figs), 2)
+                self.assertEqual(sum("by Quad" in plot.get_figure_title(fig) for fig in figs), 1)
 
     def test_dates(self) -> None:
         # the limits can already be dates, even when the time units haven't been converted
@@ -541,8 +548,24 @@ class Test_plotting_plot_innovations(unittest.TestCase):
     def test_no_data(self) -> None:
         self.assertEqual(plot.plot_innovations(opts=self.opts), [])  # type: ignore[call-overload]
 
+    def test_channel_names(self) -> None:
+        default = ["Channel 1", "Channel 2"]
+        cases: list[tuple[list[str] | None, list[str] | None, list[str]]] = [
+            (["", ""], ["", ""], default),
+            (None, None, default),
+            (["X", ""], ["U", "V"], ["X", "Channel 2"]),
+            (["", ""], ["U", "V"], ["U", "V"]),
+        ]
+        for chan1, chan2, exp in cases:
+            with self.subTest(chan1=chan1, chan2=chan2):
+                self.kf1.chan, self.kf2.chan = chan1, chan2
+                with patch("dstauffman.plotting.aerospace.make_difference_plot", return_value=[]) as mocker:
+                    plot.plot_innovations(self.kf1, self.kf2, opts=self.opts)  # type: ignore[call-overload]
+                self.assertEqual(mocker.call_args.kwargs["elements"], exp)
+
     def tearDown(self) -> None:
-        plot.close_all(self.figs)
+        for fig in self.figs:
+            plt.close(fig)
 
 
 # %% plotting.plot_innov_fplocs
@@ -594,7 +617,8 @@ class Test_plotting_plot_innov_fplocs(unittest.TestCase):
         self.assertEqual(plot.plot_innov_fplocs(None, opts=self.opts), [])
 
     def tearDown(self) -> None:
-        plot.close_all(self.figs)
+        for fig in self.figs:
+            plt.close(fig)
 
 
 # %% plotting.plot_innov_hist
@@ -639,9 +663,9 @@ class Test_plotting_plot_innov_hist(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             self.opts.save_plot = True
             self.opts.save_path = pathlib.Path(folder)
-            self.figs += plot.plot_innov_hist(self.kf1, self.bins, opts=self.opts)
-            self.assertEqual(len(self.figs), 4)
-            self.assertEqual(len(list(pathlib.Path(folder).glob("*.png"))), 4)
+            self.figs += plot.plot_innov_hist(self.kf1, self.bins, opts=self.opts, fields={"innov": "Innovations"})
+            self.assertEqual(len(self.figs), 2)
+            self.assertEqual(len(list(pathlib.Path(folder).glob("*.png"))), 2)
 
     def test_no_norm(self) -> None:
         self.kf1.norm = None
@@ -652,7 +676,8 @@ class Test_plotting_plot_innov_hist(unittest.TestCase):
         self.assertEqual(plot.plot_innov_hist(KfInnov(), self.bins, opts=self.opts), [])
 
     def tearDown(self) -> None:
-        plot.close_all(self.figs)
+        for fig in self.figs:
+            plt.close(fig)
 
 
 # %% plotting.plot_covariance
@@ -663,8 +688,11 @@ class Test_plotting_plot_covariance(unittest.TestCase):
         Single filter
         Groups with different units
         Filters with different states
+        Groups with states that are out of order or not in either filter
         States that skip a number
         Names for the active states or every state
+        Blank names
+        Saving with blank names
         No active states given
         No data
     """
@@ -701,6 +729,17 @@ class Test_plotting_plot_covariance(unittest.TestCase):
         np.testing.assert_allclose(err["covar"]["Group 2"]["one"], [3.0, np.nan])
         np.testing.assert_allclose(err["covar"]["Group 2"]["two"], [np.nan, 4.0])
 
+    def test_group_order(self) -> None:
+        kf1 = _get_kf("KF1", np.array([0, 2]))
+        kf2 = _get_kf("KF2", np.array([2, 3]))
+        # state 1 is not in either filter, so it doesn't have a row, and the rows are always in order
+        for group in ((0, 1, 2, 3), (3, 2, 1, 0)):
+            with self.subTest(group=group):
+                figs, err = plot.plot_covariance(kf1, kf2, opts=self.opts, groups=[group], return_err=True)  # type: ignore[call-overload]
+                self.figs += figs
+                np.testing.assert_allclose(err["covar"]["Group 1"]["one"], [1.0, 3.0, np.nan])
+                np.testing.assert_allclose(err["covar"]["Group 1"]["two"], [np.nan, 3.0, 4.0])
+
     def test_skipped_state(self) -> None:
         self.kf2.chan = ["a", "b", "d"]
         self.figs += plot.plot_covariance(self.kf2, opts=self.opts)  # type: ignore[call-overload]
@@ -717,6 +756,21 @@ class Test_plotting_plot_covariance(unittest.TestCase):
         self.figs += plot.plot_covariance(self.kf1, self.kf2, opts=self.opts)  # type: ignore[call-overload]
         self.assertEqual(self._get_titles(), [f"Covariance for State {name}" for name in ("a", "b", "c", "d")])
 
+    def test_blank_names(self) -> None:
+        # a blank name uses the one from the other filter, and then the state number
+        self.kf1.chan = ["a", "", ""]
+        self.kf2.chan = ["", "b", ""]
+        self.figs += plot.plot_covariance(self.kf1, self.kf2, opts=self.opts, groups=[(0, 1), 2, 3])  # type: ignore[call-overload]
+        self.assertEqual(self._get_titles(), [f"Covariance for State {name}" for name in ("a,b", "Channel 2", "Channel 3")])
+
+    def test_saving_blank_names(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            kwargs = {"save_plot": True, "save_path": pathlib.Path(folder)}
+            self.figs += plot.plot_covariance(self.kf2, opts=self.opts, **kwargs)  # type: ignore[call-overload]
+            files = {file.name for file in pathlib.Path(folder).iterdir()}
+        # each state needs its own file
+        self.assertEqual(files, {f"Covariance for State Channel {i}.png" for i in (0, 1, 3)})
+
     def test_no_active(self) -> None:
         self.kf1.active = None
         self.kf1.chan = None
@@ -727,7 +781,8 @@ class Test_plotting_plot_covariance(unittest.TestCase):
         self.assertEqual(plot.plot_covariance(opts=self.opts), [])  # type: ignore[call-overload]
 
     def tearDown(self) -> None:
-        plot.close_all(self.figs)
+        for fig in self.figs:
+            plt.close(fig)
 
 
 # %% plotting.plot_states
@@ -742,8 +797,11 @@ class Test_plotting_plot_states(unittest.TestCase):
     """
 
     def setUp(self) -> None:
-        self.gnd1 = Kf(name="GARSE", num_points=30, num_states=9, active_states=np.arange(9))
-        self.gnd2 = Kf(name="GBARS", num_points=60, num_states=8, active_states=np.array([0, 1, 2, 3, 5, 6, 7, 8]))
+        # every state is its own figure unless they are grouped, so only use as many as necessary
+        self.gnd1 = Kf(name="GARSE", num_points=30, num_states=4, active_states=np.arange(4))
+        self.gnd2 = Kf(name="GBARS", num_points=60, num_states=3, active_states=np.array([0, 1, 3]))
+        self.gnd1.chan = [f"Name {i}" for i in self.gnd1.active]  # type: ignore[union-attr]
+        self.gnd2.chan = [f"Name {i}" for i in self.gnd2.active]  # type: ignore[union-attr]
         self.gnd1.time[:] = np.arange(30.0)  # type: ignore[index]
         self.gnd2.time[:] = np.arange(60.0) - 10.0  # type: ignore[index]
         self.gnd1.state.fill(1.0)  # type: ignore[union-attr]
@@ -752,22 +810,28 @@ class Test_plotting_plot_states(unittest.TestCase):
         self.opts.show_plot = False
         self.figs: list[Figure] = []
 
+    def _get_titles(self) -> list[str]:
+        return [plot.get_figure_title(fig) for fig in self.figs]
+
     def test_skipped_state(self) -> None:
-        self.gnd2.chan = [f"Name {i}" for i in self.gnd2.active]  # type: ignore[union-attr]
         self.figs += plot.plot_states(self.gnd2, opts=self.opts)  # type: ignore[call-overload]
-        self.assertEqual(plot.get_figure_title(self.figs[-1]), "State Estimates for State Name 8")
+        self.assertEqual(self._get_titles(), [f"State Estimates for State Name {i}" for i in (0, 1, 3)])
 
     def test_single(self) -> None:
+        # the names are blank by default, and then the state numbers are used instead
+        self.gnd1.chan = [""] * 4
         with patch("dstauffman.plotting.aerospace.logger") as mock_logger:
             self.figs += plot.plot_states(self.gnd1, opts=self.opts)  # type: ignore[call-overload]
         mock_logger.log.assert_any_call(LogLevel.L4, "Plotting %s plots ...", "State Estimates")
         mock_logger.log.assert_called_with(LogLevel.L4, "... done.")
+        self.assertEqual(self._get_titles(), [f"State Estimates for State Channel {i}" for i in range(4)])
 
     def test_comp(self) -> None:
         with patch("dstauffman.plotting.aerospace.logger") as mock_logger:
             self.figs += plot.plot_states(self.gnd1, self.gnd2, opts=self.opts)  # type: ignore[call-overload]
         mock_logger.log.assert_any_call(LogLevel.L4, "Plotting %s plots ...", "State Estimates")
         mock_logger.log.assert_called_with(LogLevel.L4, "... done.")
+        self.assertEqual(self._get_titles(), [f"State Estimates for State Name {i}" for i in range(4)])
 
     def test_errs(self) -> None:
         with patch("dstauffman.plotting.aerospace.logger") as mock_logger:
@@ -775,28 +839,36 @@ class Test_plotting_plot_states(unittest.TestCase):
         mock_logger.log.assert_any_call(LogLevel.L4, "Plotting %s plots ...", "State Estimates")
         mock_logger.log.assert_called_with(LogLevel.L4, "... done.")
         self.figs += figs
+        self.assertEqual(self._get_titles(), [f"State Estimates for State Name {i}" for i in range(4)])
         self.assertEqual(err.keys(), {"state"})
+        np.testing.assert_allclose(err["state"]["Group 1"]["diff"], 0.01)
+        # state 2 is only in the first filter
+        np.testing.assert_allclose(err["state"]["Group 3"]["one"], 1.0)
+        np.testing.assert_array_equal(err["state"]["Group 3"]["two"], np.nan)
 
     def test_groups(self) -> None:
-        groups: list[tuple[int, ...]] = [(0, 1, 2), (3, 4, 5), (6, 7, 8)]
+        groups: list[tuple[int, ...]] = [(0, 1), (2, 3)]
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message="Mean of empty slice")
             with patch("dstauffman.plotting.aerospace.logger") as mock_logger:
                 self.figs += plot.plot_states(self.gnd1, self.gnd2, groups=groups, opts=self.opts)  # type: ignore[call-overload]
         mock_logger.log.assert_any_call(LogLevel.L4, "Plotting %s plots ...", "State Estimates")
         mock_logger.log.assert_called_with(LogLevel.L4, "... done.")
+        self.assertEqual(self._get_titles(), [f"State Estimates for State Name {x}" for x in ("0,1", "2,3")])
 
     def test_groups2(self) -> None:
-        groups: list[tuple[int, ...]] = [(0, 1, 2), (4, 8, 12, 16, 20, 24, 28, 32)]
+        groups: list[tuple[int, ...]] = [(0, 1), (2, 3, 6, 9, 12)]
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message="Mean of empty slice")
             with patch("dstauffman.plotting.aerospace.logger") as mock_logger:
                 self.figs += plot.plot_states(self.gnd1, self.gnd2, groups=groups, opts=self.opts)  # type: ignore[call-overload]
         mock_logger.log.assert_any_call(LogLevel.L4, "Plotting %s plots ...", "State Estimates")
         mock_logger.log.assert_called_with(LogLevel.L4, "... done.")
+        self.assertEqual(self._get_titles(), [f"State Estimates for State Name {x}" for x in ("0,1", "2,3")])
 
     def tearDown(self) -> None:
-        plot.close_all(self.figs)
+        for fig in self.figs:
+            plt.close(fig)
 
 
 # %% plotting.plot_tci
@@ -841,7 +913,7 @@ class Test_plotting_plot_tci(unittest.TestCase):
                 )
                 num_patches = len(fig.axes[0].patches)
                 names = [text.get_text() for text in fig.axes[0].texts]
-                plot.close_all(fig)
+                plt.close(fig)
                 self.assertEqual(num_patches, 2)
                 self.assertEqual(names[:2], ["SC 23", "SC 24"])
 
@@ -858,7 +930,7 @@ class Test_plotting_plot_tci(unittest.TestCase):
 
     def tearDown(self) -> None:
         if self.fig is not None:
-            plot.close_all(self.fig)
+            plt.close(self.fig)
 
 
 # %% plotting.plot_kp
@@ -917,7 +989,7 @@ class Test_plotting_plot_kp(unittest.TestCase):
 
     def tearDown(self) -> None:
         if self.fig is not None:
-            plot.close_all(self.fig)
+            plt.close(self.fig)
 
 
 # %% Unit test execution

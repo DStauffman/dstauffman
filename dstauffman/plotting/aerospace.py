@@ -163,19 +163,21 @@ def _get_active_states(kf: Kf, field: str) -> _I:
 
 # %% _get_state_names
 def _get_state_names(num_chan: int, kf1: Kf, kf2: Kf) -> list[str]:
-    r"""Gets a name for each state number, using the names from the first filter when they are in both."""
+    r"""
+    Gets a name for each state number, using the names from the first filter when they are in both.
+
+    Blank names are ignored, as the names are used in the figure titles, and thus the filenames when saving.
+    """
     names = [f"Channel {i}" for i in range(num_chan)]
     for kf in (kf2, kf1):
         if not kf.chan:
             continue
         active = getattr(kf, "active", None)
-        if active is not None and len(kf.chan) == len(active):
-            # the names are only for the active states
-            for state, name in zip(active, kf.chan):
+        # the names are either only for the active states, or for every state number
+        states = active if active is not None and len(kf.chan) == len(active) else range(num_chan)
+        for state, name in zip(states, kf.chan):
+            if name:
                 names[state] = name
-        else:
-            # the names are for every state number
-            names[: len(kf.chan)] = kf.chan
     return names
 
 
@@ -1207,7 +1209,8 @@ def plot_innovations(
         num_chan = max(num_chan, temp)
     # fmt: off
     elements: list[str] | tuple[str, ...] | None
-    elements     = kf1.chan or (kf2.chan or [f"Channel {i+1}" for i in range(num_chan)])
+    chan         = kf1.chan if kf1.chan and any(kf1.chan) else kf2.chan
+    elements     = [name or f"Channel {i + 1}" for i, name in enumerate(chan or [""] * num_chan)]
     elements     = kwargs.pop("elements", elements)
     units        = kwargs.pop("units", kf1.units or kf2.units)
     second_units = kwargs.pop("second_units", "micro")
@@ -1888,8 +1891,8 @@ def plot_covariance(
             states_array = np.atleast_1d(states)
             active1 = _get_active_states(kf1, field)
             active2 = _get_active_states(kf2, field)
-            this_state_nums1, this_state_rows1, found_rows1 = intersect(active1, states_array, return_indices=True)  # type: ignore[call-overload]
-            this_state_nums2, this_state_rows2, found_rows2 = intersect(active2, states_array, return_indices=True)  # type: ignore[call-overload]
+            this_state_nums1, this_state_rows1, _ = intersect(active1, states_array, return_indices=True)  # type: ignore[call-overload]
+            this_state_nums2, this_state_rows2, _ = intersect(active2, states_array, return_indices=True)  # type: ignore[call-overload]
             this_state_nums = np.union1d(this_state_nums1, this_state_nums2)
             data_one = np.atleast_2d(getattr(kf1, field)[this_state_rows1, :]) if getattr(kf1, field) is not None else None
             data_two = np.atleast_2d(getattr(kf2, field)[this_state_rows2, :]) if getattr(kf2, field) is not None else None
@@ -1898,12 +1901,12 @@ def plot_covariance(
             if have_data1 and this_state_nums1.size < this_state_nums.size:
                 assert data_one is not None  # because type checkers can't figure it out yet
                 temp = np.full((this_state_nums.size, data_one.shape[1]), np.nan)
-                temp[found_rows1, :] = data_one
+                temp[np.searchsorted(this_state_nums, this_state_nums1), :] = data_one
                 data_one = temp
             if have_data2 and this_state_nums2.size < this_state_nums.size:
                 assert data_two is not None  # because type checkers can't figure it out yet
                 temp = np.full((this_state_nums.size, data_two.shape[1]), np.nan)
-                temp[found_rows2, :] = data_two
+                temp[np.searchsorted(this_state_nums, this_state_nums2), :] = data_two
                 data_two = temp
             if have_data1 or have_data2:
                 state_names = tuple(str(state) if elements is None else elements[state] for state in this_state_nums)
